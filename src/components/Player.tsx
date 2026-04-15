@@ -11,6 +11,18 @@ interface PlayerProps {
 
 const CITY_BOUNDARY = 56;
 
+// Reusable objects for useFrame (avoids GC lag)
+const _playerVec = new THREE.Vector3();
+const _direction = new THREE.Vector3();
+const _frontVector = new THREE.Vector3();
+const _sideVector = new THREE.Vector3();
+const _cameraEuler = new THREE.Euler();
+const _lookDir = new THREE.Vector3();
+const _idealOffset = new THREE.Vector3();
+const _rayDir = new THREE.Vector3();
+const _rayOrigin = new THREE.Vector3();
+const _targetPos = new THREE.Vector3();
+
 export function Player({ cameraMode }: PlayerProps) {
   const { camera, scene } = useThree();
   const [, getKeys] = useKeyboardControls();
@@ -31,13 +43,10 @@ export function Player({ cameraMode }: PlayerProps) {
   // Raycaster for camera collision
   const raycasterRef = useRef(new THREE.Raycaster());
 
-  const {
-    controlMode,
-    vehiclePositions,
-    activeVehicleId,
-    setPlayerPosition,
-    setNearestVehicle,
-  } = useGameStore();
+  const controlMode = useGameStore(state => state.controlMode);
+  const activeVehicleId = useGameStore(state => state.activeVehicleId);
+  const setPlayerPosition = useGameStore(state => state.setPlayerPosition);
+  const setNearestVehicle = useGameStore(state => state.setNearestVehicle);
 
   useFrame((state, delta) => {
     if (!bodyRef.current) return;
@@ -46,11 +55,13 @@ export function Player({ cameraMode }: PlayerProps) {
     setPlayerPosition([pos.x, pos.y, pos.z]);
 
     // Find nearest vehicle
-    const playerVec = new THREE.Vector3(pos.x, pos.y, pos.z);
+    _playerVec.set(pos.x, pos.y, pos.z);
     let bestId: string | null = null;
     let bestDist = Infinity;
+    const vehiclePositions = useGameStore.getState().vehiclePositions;
     for (const [vid, vpos] of Object.entries(vehiclePositions)) {
-      const d = playerVec.distanceTo(new THREE.Vector3(...vpos));
+      _targetPos.set(...vpos);
+      const d = _playerVec.distanceTo(_targetPos);
       if (d < bestDist) {
         bestDist = d;
         bestId = vid;
@@ -86,9 +97,12 @@ export function Player({ cameraMode }: PlayerProps) {
     if (controlMode !== 'player') {
       if (characterRef.current) characterRef.current.visible = false;
       // Teleport to active vehicle so exit puts player near it
-      if (activeVehicleId && vehiclePositions[activeVehicleId]) {
+      if (activeVehicleId) {
+        const vehiclePositions = useGameStore.getState().vehiclePositions;
         const vp = vehiclePositions[activeVehicleId];
-        bodyRef.current.setTranslation({ x: vp[0] - 3, y: vp[1] + 1, z: vp[2] }, false);
+        if (vp) {
+          bodyRef.current.setTranslation({ x: vp[0] - 3, y: vp[1] + 1, z: vp[2] }, false);
+        }
       }
       return;
     } else {
@@ -99,30 +113,31 @@ export function Player({ cameraMode }: PlayerProps) {
 
     // Movement
     const speed = 8;
-    const direction = new THREE.Vector3();
+    _direction.set(0, 0, 0);
 
     if (cameraMode === 'firstPerson' || cameraMode === 'thirdPerson') {
-      const frontVector = new THREE.Vector3(0, 0, (backward ? 1 : 0) - (forward ? 1 : 0));
-      const sideVector = new THREE.Vector3((left ? 1 : 0) - (right ? 1 : 0), 0, 0);
-      direction.subVectors(frontVector, sideVector).normalize().multiplyScalar(speed);
-      const cameraEuler = new THREE.Euler(0, camera.rotation.y, 0);
-      direction.applyEuler(cameraEuler);
+      _frontVector.set(0, 0, (backward ? 1 : 0) - (forward ? 1 : 0));
+      _sideVector.set((left ? 1 : 0) - (right ? 1 : 0), 0, 0);
+      _direction.subVectors(_frontVector, _sideVector).normalize().multiplyScalar(speed);
+      _cameraEuler.set(0, camera.rotation.y, 0);
+      _direction.applyEuler(_cameraEuler);
     } else {
       // Top-down — absolute directions
-      direction.z = (backward ? 1 : 0) - (forward ? 1 : 0);
-      direction.x = (left ? 1 : 0) - (right ? 1 : 0);
-      direction.normalize().multiplyScalar(speed);
+      _direction.z = (backward ? 1 : 0) - (forward ? 1 : 0);
+      _direction.x = (left ? 1 : 0) - (right ? 1 : 0);
+      _direction.normalize().multiplyScalar(speed);
     }
 
+    // Preserve Y velocity for gravity
     const currentVel = bodyRef.current.linvel();
-    bodyRef.current.setLinvel({ x: direction.x, y: currentVel.y, z: direction.z }, true);
+    bodyRef.current.setLinvel({ x: _direction.x, y: currentVel.y, z: _direction.z }, true);
 
-    const isMoving = direction.length() > 0.1;
+    const isMoving = _direction.lengthSq() > 0.01;
     const time = state.clock.getElapsedTime();
 
     if (characterRef.current) {
       if (isMoving) {
-        const targetRotation = Math.atan2(direction.x, direction.z);
+        const targetRotation = Math.atan2(_direction.x, _direction.z);
         const currentRotation = characterRef.current.rotation.y;
         let diff = targetRotation - currentRotation;
         while (diff < -Math.PI) diff += Math.PI * 2;
@@ -147,39 +162,34 @@ export function Player({ cameraMode }: PlayerProps) {
     }
 
     // ─── CAMERA ── Smooth, delta‑based damping ───
-    const playerPos = new THREE.Vector3(pos.x, pos.y, pos.z);
+    _playerVec.set(pos.x, pos.y, pos.z);
 
     // Smooth the player position to reduce vibration (frame‑rate independent)
     const posDamp = 1 - Math.pow(0.0001, delta);
-    smoothedPos.current.lerp(playerPos, posDamp);
+    smoothedPos.current.lerp(_playerVec, posDamp);
 
     if (cameraMode === 'firstPerson') {
-      camera.position.copy(smoothedPos.current).add(new THREE.Vector3(0, 1.6, 0));
+      _targetPos.copy(smoothedPos.current).add(_frontVector.set(0, 1.6, 0));
+      camera.position.copy(_targetPos);
       if (characterRef.current) {
-        const lookDir = new THREE.Vector3(0, 0, 1).applyEuler(
-          new THREE.Euler(0, characterRef.current.rotation.y, 0)
-        );
-        camera.lookAt(
-          smoothedPos.current.clone().add(new THREE.Vector3(0, 1.6, 0)).add(lookDir)
-        );
+        _lookDir.set(0, 0, 1).applyEuler(_cameraEuler.set(0, characterRef.current.rotation.y, 0));
+        camera.lookAt(_targetPos.clone().add(_lookDir));
       }
     } else if (cameraMode === 'thirdPerson') {
-      const idealOffset = new THREE.Vector3(0, 10, 14);
-      const idealPos = smoothedPos.current.clone().add(idealOffset);
+      _idealOffset.set(0, 10, 14);
+      _targetPos.copy(smoothedPos.current).add(_idealOffset);
 
       // Raycast from player to ideal camera position to avoid building occlusion
-      const dir = idealPos.clone().sub(smoothedPos.current).normalize();
-      const maxDist = idealPos.distanceTo(smoothedPos.current);
+      _rayDir.copy(_targetPos).sub(smoothedPos.current).normalize();
+      const maxDist = _targetPos.distanceTo(smoothedPos.current);
 
-      raycasterRef.current.set(
-        smoothedPos.current.clone().add(new THREE.Vector3(0, 1.5, 0)),
-        dir
-      );
+      _rayOrigin.copy(smoothedPos.current).add(_frontVector.set(0, 1.5, 0));
+      raycasterRef.current.set(_rayOrigin, _rayDir);
       raycasterRef.current.far = maxDist;
       raycasterRef.current.near = 0.5;
 
       const intersects = raycasterRef.current.intersectObjects(scene.children, true);
-      let targetPos = idealPos;
+      let hitBuilding = false;
 
       for (const hit of intersects) {
         // Only consider building‑like meshes (those that cast shadows and are tall)
@@ -190,23 +200,23 @@ export function Player({ cameraMode }: PlayerProps) {
           hit.object.castShadow
         ) {
           // Place camera just before the obstruction
-          targetPos = smoothedPos.current
-            .clone()
-            .add(new THREE.Vector3(0, 1.5, 0))
-            .add(dir.clone().multiplyScalar(hit.distance - 0.8));
+          _targetPos.copy(smoothedPos.current)
+            .add(_frontVector.set(0, 1.5, 0))
+            .add(_rayDir.multiplyScalar(hit.distance - 0.8));
           // Ensure camera stays above player
-          targetPos.y = Math.max(targetPos.y, smoothedPos.current.y + 3);
+          _targetPos.y = Math.max(_targetPos.y, smoothedPos.current.y + 3);
+          hitBuilding = true;
           break;
         }
       }
 
       const camDamp = 1 - Math.pow(0.005, delta);
-      camera.position.lerp(targetPos, camDamp);
-      camera.lookAt(smoothedPos.current.clone().add(new THREE.Vector3(0, 1.5, 0)));
+      camera.position.lerp(_targetPos, camDamp);
+      camera.lookAt(_rayOrigin.copy(smoothedPos.current).add(_frontVector.set(0, 1.5, 0)));
     } else if (cameraMode === 'topDown') {
-      const targetPos = smoothedPos.current.clone().add(new THREE.Vector3(0, 30, 0.01));
+      _targetPos.copy(smoothedPos.current).add(_frontVector.set(0, 30, 0.01));
       const camDamp = 1 - Math.pow(0.005, delta);
-      camera.position.lerp(targetPos, camDamp);
+      camera.position.lerp(_targetPos, camDamp);
       camera.lookAt(smoothedPos.current);
     }
   });

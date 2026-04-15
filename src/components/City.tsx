@@ -1,4 +1,5 @@
-import { useMemo, Suspense, useState, useEffect } from 'react';
+import { useMemo, Suspense, useState, useEffect, useRef } from 'react';
+import { useFrame } from "@react-three/fiber"
 import { Sky, Stars, Float, Text } from '@react-three/drei';
 import { RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
@@ -224,53 +225,194 @@ function Shop({ position, color, label }: {
   );
 }
 
-/* ─── STREETLIGHT ─── */
-function Streetlight({ position }: { position: [number, number, number] }) {
-  // Enhanced Modern LED style -> better aesthetics, zero point lights.
+function Streetlight({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
+  const glowRef = useRef<THREE.Mesh>(null!);
+
+  useFrame((state) => {
+    if (glowRef.current) {
+      const mat = glowRef.current.material as THREE.MeshStandardMaterial;
+      mat.emissiveIntensity = 2.2 + Math.sin(state.clock.elapsedTime * 8) * 0.15;
+    }
+  });
+
   return (
-    <group position={position}>
-      {/* Main pole */}
-      <mesh position={[0, 3, 0]} castShadow>
-        <cylinderGeometry args={[0.08, 0.12, 6, 8]} />
-        <meshStandardMaterial color="#1f2937" metalness={0.8} roughness={0.3} />
+    <RigidBody type="fixed" position={position} rotation={[0, rotation, 0]} colliders="cuboid">
+      <group>
+        {/* Pole */}
+        <mesh position={[0, 3, 0]} castShadow>
+          <cylinderGeometry args={[0.07, 0.1, 6, 12]} />
+          <meshStandardMaterial color="#111827" metalness={0.9} roughness={0.25} />
+        </mesh>
+
+        {/* Base */}
+        <mesh position={[0, 0.1, 0]} receiveShadow>
+          <cylinderGeometry args={[0.3, 0.4, 0.2, 16]} />
+          <meshStandardMaterial color="#111827" roughness={0.6} />
+        </mesh>
+
+        {/* Arm (Horizontal from pole) */}
+        <mesh position={[0.6, 5.9, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.04, 0.04, 1.5, 8]} />
+          <meshStandardMaterial color="#1f2937" metalness={0.8} />
+        </mesh>
+
+        {/* Lamp housing */}
+        <mesh position={[1.3, 5.95, 0]}>
+          <boxGeometry args={[1.1, 0.12, 0.35]} />
+          <meshStandardMaterial color="#1f2937" metalness={0.85} />
+        </mesh>
+
+        {/* LED panel */}
+        <mesh ref={glowRef} position={[1.3, 5.88, 0]}>
+          <boxGeometry args={[0.95, 0.03, 0.22]} />
+          <meshStandardMaterial
+            color="#ffffff"
+            emissive="#dbeafe"
+            emissiveIntensity={2.2}
+          />
+        </mesh>
+
+        {/* Fake light cone */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[1.3, 0.01, 0]}>
+          <circleGeometry args={[2.5, 32]} />
+          <meshBasicMaterial color="#60a5fa" transparent opacity={0.15} />
+        </mesh>
+      </group>
+    </RigidBody>
+  );
+}
+
+
+
+/* ─── BENCH ─── */
+function Bench({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
+  return (
+    <RigidBody type="fixed" position={position} rotation={[0, rotation, 0]} colliders="cuboid">
+      <group>
+        <mesh position={[0, 0.45, 0]} castShadow>
+          <boxGeometry args={[1.8, 0.08, 0.5]} />
+          <meshStandardMaterial color="#92400e" roughness={0.9} />
+        </mesh>
+        <mesh position={[0, 0.8, -0.22]} castShadow>
+          <boxGeometry args={[1.8, 0.6, 0.06]} />
+          <meshStandardMaterial color="#92400e" roughness={0.9} />
+        </mesh>
+        {[-0.7, 0.7].map(x => (
+          <mesh key={x} position={[x, 0.22, 0]} castShadow>
+            <boxGeometry args={[0.06, 0.44, 0.5]} />
+            <meshStandardMaterial color="#1c1917" />
+          </mesh>
+        ))}
+      </group>
+    </RigidBody>
+  );
+}
+
+/* ─── DOG ─── */
+function Dog({ startPos, minX, maxX }: { startPos: [number, number, number]; minX: number; maxX: number }) {
+  const ref = useRef<THREE.Group>(null!);
+  const speed = 1.0 + Math.random() * 1.5;
+  const dir = useRef(1);
+
+  useFrame((state, delta) => {
+    if (!ref.current) return;
+    ref.current.position.x += speed * delta * dir.current;
+    ref.current.position.y = Math.abs(Math.sin(state.clock.elapsedTime * speed * 4)) * 0.08;
+
+    if (ref.current.position.x > maxX) {
+      dir.current = -1;
+      ref.current.rotation.y = -Math.PI / 2;
+    } else if (ref.current.position.x < minX) {
+      dir.current = 1;
+      ref.current.rotation.y = Math.PI / 2;
+    }
+  });
+
+  return (
+    <group ref={ref} position={startPos} rotation={[0, Math.PI / 2, 0]}>
+      {/* Body */}
+      <mesh position={[0, 0.15, 0]} castShadow>
+        <boxGeometry args={[0.15, 0.2, 0.35]} />
+        <meshStandardMaterial color="#8b4513" />
       </mesh>
-      {/* Angled arm */}
-      <mesh position={[0.6, 5.8, 0]} rotation={[0, 0, Math.PI / 6]} castShadow>
-        <cylinderGeometry args={[0.05, 0.05, 1.4, 6]} />
-        <meshStandardMaterial color="#1f2937" metalness={0.8} />
+      {/* Head */}
+      <mesh position={[0, 0.3, 0.15]} castShadow>
+        <boxGeometry args={[0.15, 0.15, 0.15]} />
+        <meshStandardMaterial color="#8b4513" />
       </mesh>
-      {/* Modern rectangular LED head */}
-      <mesh position={[1.2, 5.95, 0]} rotation={[0, 0, 0.05]} castShadow>
-        <boxGeometry args={[1.0, 0.1, 0.3]} />
-        <meshStandardMaterial color="#1f2937" metalness={0.8} />
-      </mesh>
-      {/* Soft LED glow panel */}
-      <mesh position={[1.2, 5.89, 0]} rotation={[0, 0, 0.05]}>
-        <boxGeometry args={[0.9, 0.02, 0.2]} />
-        <meshStandardMaterial color="#e0f2fe" emissive="#e0f2fe" emissiveIntensity={2.5} />
+      {/* Snout */}
+      <mesh position={[0, 0.25, 0.25]} castShadow>
+        <boxGeometry args={[0.08, 0.08, 0.1]} />
+        <meshStandardMaterial color="#111111" />
       </mesh>
     </group>
   );
 }
 
-/* ─── BENCH ─── */
-function Bench({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
+/* ─── DUCK ─── */
+function Duck({ startPos, minZ, maxZ }: { startPos: [number, number, number]; minZ: number; maxZ: number }) {
+  const ref = useRef<THREE.Group>(null!);
+  const speed = 0.5 + Math.random() * 0.5;
+  const dir = useRef(1);
+
+  useFrame((state, delta) => {
+    if (!ref.current) return;
+    ref.current.position.z += speed * delta * dir.current;
+    ref.current.position.y = Math.sin(state.clock.elapsedTime * 5) * 0.03;
+
+    if (ref.current.position.z > maxZ) {
+      dir.current = -1;
+      ref.current.rotation.y = Math.PI;
+    } else if (ref.current.position.z < minZ) {
+      dir.current = 1;
+      ref.current.rotation.y = 0;
+    }
+  });
+
+  return (
+    <group ref={ref} position={startPos}>
+      {/* Body */}
+      <mesh position={[0, 0.1, 0]} castShadow>
+        <sphereGeometry args={[0.15, 16, 16]} />
+        <meshStandardMaterial color="#fcd34d" />
+      </mesh>
+      {/* Head */}
+      <mesh position={[0, 0.25, 0.1]} castShadow>
+        <sphereGeometry args={[0.1, 16, 16]} />
+        <meshStandardMaterial color="#fcd34d" />
+      </mesh>
+      {/* Beak */}
+      <mesh position={[0, 0.22, 0.22]} castShadow>
+        <boxGeometry args={[0.06, 0.03, 0.08]} />
+        <meshStandardMaterial color="#f97316" />
+      </mesh>
+    </group>
+  );
+}
+
+/* ─── PERSON ─── */
+function Person({ position, rotation = 0, color = "#ff6b6b" }: { position: [number, number, number]; rotation?: number; color?: string }) {
   return (
     <group position={position} rotation={[0, rotation, 0]}>
-      <mesh position={[0, 0.45, 0]} castShadow>
-        <boxGeometry args={[1.8, 0.08, 0.5]} />
-        <meshStandardMaterial color="#92400e" roughness={0.9} />
+      {/* Body/Torso */}
+      <mesh position={[0, 0.8, 0]} castShadow>
+        <boxGeometry args={[0.4, 0.6, 0.3]} />
+        <meshStandardMaterial color={color} roughness={0.6} />
       </mesh>
-      <mesh position={[0, 0.8, -0.22]} castShadow>
-        <boxGeometry args={[1.8, 0.6, 0.06]} />
-        <meshStandardMaterial color="#92400e" roughness={0.9} />
+      {/* Head */}
+      <mesh position={[0, 1.25, 0]} castShadow>
+        <boxGeometry args={[0.3, 0.3, 0.3]} />
+        <meshStandardMaterial color="#fca5a5" roughness={0.4} /> // Skin tone
       </mesh>
-      {[-0.7, 0.7].map(x => (
-        <mesh key={x} position={[x, 0.22, 0]} castShadow>
-          <boxGeometry args={[0.06, 0.44, 0.5]} />
-          <meshStandardMaterial color="#1c1917" />
-        </mesh>
-      ))}
+      {/* Legs */}
+      <mesh position={[-0.1, 0.25, 0]} castShadow>
+        <boxGeometry args={[0.15, 0.5, 0.2]} />
+        <meshStandardMaterial color="#1f2937" roughness={0.8} /> // Pants
+      </mesh>
+      <mesh position={[0.1, 0.25, 0]} castShadow>
+        <boxGeometry args={[0.15, 0.5, 0.2]} />
+        <meshStandardMaterial color="#1f2937" roughness={0.8} />
+      </mesh>
     </group>
   );
 }
@@ -676,10 +818,9 @@ export function City() {
       {/* ═══════════════════════════════════════════════════════════
           ═══                 STREETLIGHTS                       ═══
           ═══════════════════════════════════════════════════════════ */}
-      {/* Drastically reduced the number to save performance (only 9 spread out) */}
       {ROAD_POSITIONS.map(x =>
         [-30, 0, 30].map(z => (
-          <Streetlight key={`sl-${x}-${z}`} position={[x + 4, 0, z]} />
+          <Streetlight key={`sl-${x}-${z}`} position={[x + 4, 0, z]} rotation={Math.PI} />
         ))
       )}
 
@@ -735,7 +876,35 @@ export function City() {
         <Bench position={[0, 0, 6]} rotation={0} />
         <Fence start={[-12, 0, 8]} end={[-8, 0, 12]} />
         <Fence start={[8, 0, 12]} end={[12, 0, 8]} />
+        
+        {/* Ducks in the fountain area */}
+        <Duck startPos={[-1, 0.8, 0]} minZ={-2.2} maxZ={2.2} />
+        <Duck startPos={[1.5, 0.8, 1]} minZ={-2.2} maxZ={2.2} />
+        <Duck startPos={[0, 0.8, -1.5]} minZ={-2.2} maxZ={2.2} />
       </group>
+
+      {/* Dogs moving around sidewalks */}
+      {/* Fix bounds so they stay firmly on the sidewalk not crossing roads or buildings */}
+      <Dog startPos={[-15, 0, -4]} minX={-18} maxX={-11} />
+      <Dog startPos={[15, 0, 16]} minX={12} maxX={18} />
+      <Dog startPos={[-6, 0, 30]} minX={-15} maxX={-5} />
+
+      {/* ═══════════════════════════════════════════════════════════
+          ═══                 PEOPLE                             ═══
+          ═══════════════════════════════════════════════════════════ */}
+      {/* Talking near the bakery */}
+      <Person position={[32, 0, -6]} rotation={-Math.PI / 4} color="#34d399" />
+      <Person position={[31, 0, -5]} rotation={3 * Math.PI / 4} color="#60a5fa" />
+      
+      {/* Waiting near diner */}
+      <Person position={[-12, 0, 30]} rotation={Math.PI / 2} color="#f472b6" />
+      
+      {/* In the park watching ducks */}
+      <Person position={[-34, 0, -30]} rotation={Math.PI} color="#fbbf24" />
+      <Person position={[-36, 0, -38]} rotation={Math.PI / 4} color="#e0f2fe" />
+
+      {/* Near the tech HQ */}
+      <Person position={[-11, 0, -4.5]} rotation={Math.PI / 6} color="#818cf8" />
 
       {/* ═══════════════════════════════════════════════════════════
           ═══               SCATTERED TREES                      ═══
