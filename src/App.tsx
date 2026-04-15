@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Experience } from './components/Experience';
+import { Minimap } from './components/Minimap';
+import { type EnvironmentMode } from './components/City.tsx';
 import { ResumeSection } from './data/resumeData';
 import {
   Dialog,
@@ -17,11 +19,17 @@ import { ScrollArea } from './components/ui/scroll-area';
 import { motion, AnimatePresence } from 'motion/react';
 import { useGameStore } from './store';
 
+const RIDE_DISTANCE = 6;
+
 export default function App() {
   const [selectedSection, setSelectedSection] = useState<ResumeSection | null>(null);
   const [showInstructions, setShowInstructions] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [cameraMode, setCameraMode] = useState<'firstPerson' | 'thirdPerson' | 'topDown'>('thirdPerson');
+  const [environmentMode, setEnvironmentMode] = useState<EnvironmentMode>('day');
+  const [showSettings, setShowSettings] = useState(false);
+  const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const settingsPanelRef = useRef<HTMLDivElement | null>(null);
   
   const [progress, setProgress] = useState(0);
   
@@ -48,10 +56,27 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (!showSettings) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+
+      if (settingsPanelRef.current?.contains(target)) return;
+      if (settingsButtonRef.current?.contains(target)) return;
+
+      setShowSettings(false);
+    };
+
+    window.addEventListener('mousedown', handleOutsideClick);
+    return () => window.removeEventListener('mousedown', handleOutsideClick);
+  }, [showSettings]);
+
   const controlMode = useGameStore((state) => state.controlMode);
   const nearestVehicleDistance = useGameStore((state) => state.nearestVehicleDistance);
   const nearestVehicleType = useGameStore((state) => state.nearestVehicleType);
-  const isNearVehicle = nearestVehicleDistance < 5;
+  const isNearVehicle = nearestVehicleDistance < RIDE_DISTANCE;
 
   // Cycle camera modes and handle vehicle interaction
   useEffect(() => {
@@ -64,13 +89,36 @@ export default function App() {
         });
       }
       if (e.key.toLowerCase() === 'f') {
-        const state = useGameStore.getState();
-        if (state.controlMode === 'player' && state.nearestVehicleId && state.nearestVehicleDistance < 5) {
-          useGameStore.getState().setActiveVehicleId(state.nearestVehicleId);
-          useGameStore.getState().setControlMode('vehicle');
-        } else if (state.controlMode === 'vehicle') {
-          useGameStore.getState().setActiveVehicleId(null);
-          useGameStore.getState().setControlMode('player');
+        const game = useGameStore.getState();
+
+        if (game.controlMode === 'player') {
+          let targetVehicleId = game.nearestVehicleId;
+          let targetDistance = game.nearestVehicleDistance;
+
+          // Recompute nearest vehicle on key press for reliable bike/cycle boarding.
+          if (!targetVehicleId || targetDistance > RIDE_DISTANCE) {
+            const [px, py, pz] = game.playerPosition;
+            for (const [vid, vpos] of Object.entries(game.vehiclePositions)) {
+              const dx = vpos[0] - px;
+              const dy = vpos[1] - py;
+              const dz = vpos[2] - pz;
+              const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+              if (dist < targetDistance) {
+                targetDistance = dist;
+                targetVehicleId = vid;
+              }
+            }
+          }
+
+          if (targetVehicleId && targetDistance < RIDE_DISTANCE) {
+            const targetType = targetVehicleId.split('-')[0] ?? null;
+            game.setNearestVehicle(targetVehicleId, targetDistance, targetType);
+            game.setActiveVehicleId(targetVehicleId);
+            game.setControlMode('vehicle');
+          }
+        } else if (game.controlMode === 'vehicle') {
+          game.setActiveVehicleId(null);
+          game.setControlMode('player');
         }
       }
     };
@@ -89,6 +137,7 @@ export default function App() {
       <Experience
         onSelectSection={setSelectedSection}
         cameraMode={cameraMode}
+        environmentMode={environmentMode}
       />
 
       {/* Minimal Playful UI Overlay */}
@@ -101,20 +150,61 @@ export default function App() {
         </p>
       </div>
 
-      <div className="absolute top-8 right-8 z-10 flex gap-2">
-        {(['firstPerson', 'thirdPerson', 'topDown'] as const).map((mode) => (
+      <Minimap />
+
+      <div className="absolute top-8 right-8 z-20 flex flex-col items-end gap-2">
+        <div className="flex gap-2">
+          {(['firstPerson', 'thirdPerson', 'topDown'] as const).map((mode) => (
+            <button
+              key={mode}
+              onClick={() => setCameraMode(mode)}
+              className={`px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all shadow-sm ${
+                cameraMode === mode
+                  ? 'bg-[#ff6b6b] text-white scale-105'
+                  : 'bg-white text-[#2d3436] hover:bg-[#f1f2f6]'
+              }`}
+            >
+              {mode.replace(/([A-Z])/g, ' $1')}
+            </button>
+          ))}
+
           <button
-            key={mode}
-            onClick={() => setCameraMode(mode)}
-            className={`px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all shadow-sm ${
-              cameraMode === mode
-                ? 'bg-[#ff6b6b] text-white scale-105'
-                : 'bg-white text-[#2d3436] hover:bg-[#f1f2f6]'
-            }`}
+            ref={settingsButtonRef}
+            onClick={() => setShowSettings((v) => !v)}
+            className="px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all shadow-sm bg-[#2d3436] text-white hover:bg-[#1f2426]"
           >
-            {mode.replace(/([A-Z])/g, ' $1')}
+            Settings
           </button>
-        ))}
+        </div>
+
+        <AnimatePresence>
+          {showSettings && (
+            <motion.div
+              ref={settingsPanelRef}
+              initial={{ opacity: 0, y: -6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.98 }}
+              className="bg-white/95 backdrop-blur-sm rounded-2xl shadow-xl border border-[#e5e7eb] p-4 w-64"
+            >
+              <p className="text-[#2d3436] font-black text-xs uppercase tracking-wider mb-2">Environment</p>
+              <div className="grid grid-cols-2 gap-2">
+                {(['auto', 'day', 'evening', 'night'] as EnvironmentMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    onClick={() => setEnvironmentMode(mode)}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${
+                      environmentMode === mode
+                        ? 'bg-[#ff6b6b] text-white'
+                        : 'bg-[#f3f4f6] text-[#374151] hover:bg-[#e5e7eb]'
+                    }`}
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Vehicle Interaction Prompt */}

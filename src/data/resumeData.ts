@@ -21,7 +21,7 @@ export const resumeData: ResumeSection[] = [
     title: 'Technical Skills',
     content: 'Languages: TypeScript, JavaScript, Python, Rust\nFrameworks: React, Node.js, Three.js, Tailwind\nTools: Docker, Kubernetes, AWS, Git',
     type: 'skills',
-    position: [8, 0, 14.5],
+    position: [14.5, 0, 16.5],
     color: '#10b981',
   },
   {

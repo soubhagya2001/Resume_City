@@ -3,26 +3,27 @@ import { KeyboardControls } from '@react-three/drei';
 import { Physics } from '@react-three/rapier';
 import { Player } from './Player';
 import { Vehicle } from './Vehicles';
-import { City } from './City';
+import { City, type EnvironmentMode } from './City.tsx';
 import { InteractiveObject } from './InteractiveObject';
 import { resumeData, ResumeSection } from '../data/resumeData';
 
 interface ExperienceProps {
   onSelectSection: (section: ResumeSection) => void;
   cameraMode: 'firstPerson' | 'thirdPerson' | 'topDown';
+  environmentMode: EnvironmentMode;
 }
 
 /* ─── Vehicle layout around the city ─── */
 const VEHICLES = [
-  { id: 'car-sedan',       type: 'car' as const,        position: [8, 0.7, -25] as [number, number, number],   rotation: 0,          color: '#e74c3c' },
-  { id: 'car-blue',        type: 'car' as const,        position: [-18, 0.7, 30] as [number, number, number],  rotation: Math.PI / 2, color: '#3498db' },
+  { id: 'car-sedan',       type: 'car' as const,        position: [11, 2, -26] as [number, number, number],   rotation: 1.55,          color: '#e74c3c' },
+  { id: 'car-blue',        type: 'car' as const,        position: [-13, 2, 25] as [number, number, number],  rotation: Math.PI / 2, color: '#3498db' },
   { id: 'motorcycle-red',  type: 'motorcycle' as const, position: [-25, 0.5, -8] as [number, number, number],  rotation: Math.PI,     color: '#e74c3c' },
   { id: 'motorcycle-black',type: 'motorcycle' as const, position: [25, 0.5, 15] as [number, number, number],   rotation: 0,           color: '#2d3436' },
   { id: 'bicycle-blue',    type: 'bicycle' as const,    position: [25, 0.4, -5] as [number, number, number],   rotation: Math.PI / 4, color: '#3498db' },
-  { id: 'bicycle-green',   type: 'bicycle' as const,    position: [-8, 0.4, 25] as [number, number, number],   rotation: -Math.PI / 3,color: '#27ae60' },
+  { id: 'bicycle-green',   type: 'bicycle' as const,    position: [-6, 0.4, 15] as [number, number, number],   rotation: -Math.PI / 3,color: '#27ae60' },
 ];
 
-export function Experience({ onSelectSection, cameraMode }: ExperienceProps) {
+export function Experience({ onSelectSection, cameraMode, environmentMode }: ExperienceProps) {
   return (
     <KeyboardControls
       map={[
@@ -51,7 +52,7 @@ export function Experience({ onSelectSection, cameraMode }: ExperienceProps) {
             />
           ))}
 
-          <City />
+          <City environmentMode={environmentMode} />
 
           {resumeData.map((section) => (
             <InteractiveObject

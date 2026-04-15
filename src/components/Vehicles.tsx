@@ -8,7 +8,7 @@ import { useGameStore } from '../store';
 /* ─── Vehicle specs per type ─── */
 const VEHICLE_SPECS = {
   car: {
-    speed: 22,
+    speed: 15,
     turnSpeed: 2.0,
     mass: 80,
     collider: [1.1, 0.5, 2.25] as [number, number, number],
@@ -19,7 +19,7 @@ const VEHICLE_SPECS = {
     cameraOffset: { third: [0, 5, 10], first: [0, 1.4, -0.5], top: [0, 30, 0] },
   },
   motorcycle: {
-    speed: 28,
+    speed: 19,
     turnSpeed: 3.0,
     mass: 30,
     collider: [0.4, 0.5, 1.1] as [number, number, number],
@@ -30,7 +30,7 @@ const VEHICLE_SPECS = {
     cameraOffset: { third: [0, 4, 8], first: [0, 1.6, -0.3], top: [0, 25, 0] },
   },
   bicycle: {
-    speed: 14,
+    speed: 9,
     turnSpeed: 2.8,
     mass: 10,
     collider: [0.35, 0.5, 0.9] as [number, number, number],

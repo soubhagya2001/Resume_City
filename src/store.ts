@@ -36,8 +36,34 @@ export const useGameStore = create<GameState>((set) => ({
   nearestVehicleDistance: Infinity,
   nearestVehicleType: null,
   setNearestVehicle: (id, distance, type = null) =>
-    set({ nearestVehicleId: id, nearestVehicleDistance: distance, nearestVehicleType: type }),
+    set((state) => {
+      const sameId = state.nearestVehicleId === id;
+      const sameType = state.nearestVehicleType === type;
+
+      const currentDistance = state.nearestVehicleDistance;
+      const distChanged = Number.isFinite(currentDistance) && Number.isFinite(distance)
+        ? Math.abs(currentDistance - distance) > 0.25
+        : currentDistance !== distance;
+
+      if (sameId && sameType && !distChanged) return state;
+
+      return {
+        nearestVehicleId: id,
+        nearestVehicleDistance: distance,
+        nearestVehicleType: type,
+      };
+    }),
 
   playerPosition: [0, 2, 0],
-  setPlayerPosition: (pos) => set({ playerPosition: pos }),
+  setPlayerPosition: (pos) =>
+    set((state) => {
+      const dx = state.playerPosition[0] - pos[0];
+      const dy = state.playerPosition[1] - pos[1];
+      const dz = state.playerPosition[2] - pos[2];
+
+      // Ignore tiny deltas to avoid unnecessary global store churn.
+      if (dx * dx + dy * dy + dz * dz < 0.04) return state;
+
+      return { playerPosition: pos };
+    }),
 }));

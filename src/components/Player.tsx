@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useKeyboardControls } from '@react-three/drei';
 import { RigidBody, RapierRigidBody } from '@react-three/rapier';
@@ -10,18 +10,29 @@ interface PlayerProps {
 }
 
 const CITY_BOUNDARY = 56;
+const VEHICLE_INTERACT_DISTANCE = 5;
+const VEHICLE_DISTANCE_HYSTERESIS = 0.75;
+const WHEEL_ORBIT_SENSITIVITY = 0.0022;
+const DRAG_ORBIT_SENSITIVITY = 0.004;
+const DRAG_PITCH_SENSITIVITY = 0.0025;
 
 // Reusable objects for useFrame (avoids GC lag)
 const _playerVec = new THREE.Vector3();
 const _direction = new THREE.Vector3();
 const _frontVector = new THREE.Vector3();
 const _sideVector = new THREE.Vector3();
+const _cameraForward = new THREE.Vector3();
+const _cameraRight = new THREE.Vector3();
+const _upVector = new THREE.Vector3(0, 1, 0);
 const _cameraEuler = new THREE.Euler();
 const _lookDir = new THREE.Vector3();
+const _lookTarget = new THREE.Vector3();
 const _idealOffset = new THREE.Vector3();
+const _orbitAxis = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
 const _rayOrigin = new THREE.Vector3();
 const _targetPos = new THREE.Vector3();
+const _desiredVel = new THREE.Vector3();
 
 export function Player({ cameraMode }: PlayerProps) {
   const { camera, scene } = useThree();
@@ -39,40 +50,139 @@ export function Player({ cameraMode }: PlayerProps) {
 
   // Smoothed position ref for stable camera (eliminates vibration)
   const smoothedPos = useRef(new THREE.Vector3(0, 2, 0));
+  const cameraFocusPos = useRef(new THREE.Vector3(0, 2, 0));
 
   // Raycaster for camera collision
   const raycasterRef = useRef(new THREE.Raycaster());
+
+  // Reduced-frequency updates to avoid frame-time spikes
+  const playerSyncElapsed = useRef(0);
+  const nearestVehicleElapsed = useRef(0);
+  const occlusionElapsed = useRef(0.12);
+  const occludersInitialized = useRef(false);
+  const occludedCamTarget = useRef(new THREE.Vector3(0, 10, 14));
+  const cameraOccludersRef = useRef<THREE.Object3D[]>([]);
+  const orbitYawRef = useRef(0);
+  const orbitPitchRef = useRef(-0.14);
+  const dragStateRef = useRef({
+    active: false,
+    pointerId: -1,
+    lastX: 0,
+    lastY: 0,
+  });
 
   const controlMode = useGameStore(state => state.controlMode);
   const activeVehicleId = useGameStore(state => state.activeVehicleId);
   const setPlayerPosition = useGameStore(state => state.setPlayerPosition);
   const setNearestVehicle = useGameStore(state => state.setNearestVehicle);
 
+  useEffect(() => {
+    const onWheel = (e: WheelEvent) => {
+      orbitYawRef.current += e.deltaY * WHEEL_ORBIT_SENSITIVITY;
+      orbitYawRef.current = THREE.MathUtils.euclideanModulo(orbitYawRef.current, Math.PI * 2);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      if (!(e.target instanceof Element) || !e.target.closest('canvas')) return;
+
+      dragStateRef.current.active = true;
+      dragStateRef.current.pointerId = e.pointerId;
+      dragStateRef.current.lastX = e.clientX;
+      dragStateRef.current.lastY = e.clientY;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragStateRef.current.active || dragStateRef.current.pointerId !== e.pointerId) return;
+
+      const dx = e.clientX - dragStateRef.current.lastX;
+      const dy = e.clientY - dragStateRef.current.lastY;
+
+      dragStateRef.current.lastX = e.clientX;
+      dragStateRef.current.lastY = e.clientY;
+
+      orbitYawRef.current -= dx * DRAG_ORBIT_SENSITIVITY;
+      orbitYawRef.current = THREE.MathUtils.euclideanModulo(orbitYawRef.current, Math.PI * 2);
+
+      orbitPitchRef.current = THREE.MathUtils.clamp(
+        orbitPitchRef.current + dy * DRAG_PITCH_SENSITIVITY,
+        -0.48,
+        0.18,
+      );
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (dragStateRef.current.pointerId !== e.pointerId) return;
+      dragStateRef.current.active = false;
+      dragStateRef.current.pointerId = -1;
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, []);
+
   useFrame((state, delta) => {
     if (!bodyRef.current) return;
 
-    const pos = bodyRef.current.translation();
-    setPlayerPosition([pos.x, pos.y, pos.z]);
+    // Clamp delta so occasional long frames do not cause motion bursts.
+    const dt = Math.min(delta, 0.05);
 
-    // Find nearest vehicle
-    _playerVec.set(pos.x, pos.y, pos.z);
-    let bestId: string | null = null;
-    let bestDist = Infinity;
-    const vehiclePositions = useGameStore.getState().vehiclePositions;
-    for (const [vid, vpos] of Object.entries(vehiclePositions)) {
-      _targetPos.set(...vpos);
-      const d = _playerVec.distanceTo(_targetPos);
-      if (d < bestDist) {
-        bestDist = d;
-        bestId = vid;
-      }
+    const pos = bodyRef.current.translation();
+
+    // Sync player position at a lower rate to reduce store update pressure.
+    playerSyncElapsed.current += dt;
+    if (playerSyncElapsed.current >= 1 / 12) {
+      setPlayerPosition([pos.x, pos.y, pos.z]);
+      playerSyncElapsed.current = 0;
     }
 
-    const prevNearest = useGameStore.getState().nearestVehicleId;
-    const prevDist = useGameStore.getState().nearestVehicleDistance;
-    if (bestId !== prevNearest || Math.abs(bestDist - prevDist) > 0.5) {
-      const vType = bestId ? bestId.split('-')[0] : null;
-      setNearestVehicle(bestId, bestDist, vType);
+    // Find nearest vehicle at a lower frequency (enough for UI prompts).
+    nearestVehicleElapsed.current += dt;
+    if (nearestVehicleElapsed.current >= 0.18) {
+      _playerVec.set(pos.x, pos.y, pos.z);
+      let bestId: string | null = null;
+      let bestDist = Infinity;
+      const vehiclePositions = useGameStore.getState().vehiclePositions;
+      for (const [vid, vpos] of Object.entries(vehiclePositions)) {
+        _targetPos.set(...vpos);
+        const d = _playerVec.distanceTo(_targetPos);
+        if (d < bestDist) {
+          bestDist = d;
+          bestId = vid;
+        }
+      }
+
+      const prevNearest = useGameStore.getState().nearestVehicleId;
+      const prevDist = useGameStore.getState().nearestVehicleDistance;
+
+      const wasNear = prevDist < VEHICLE_INTERACT_DISTANCE;
+      const nowNear = bestDist < VEHICLE_INTERACT_DISTANCE;
+      const crossedNearThreshold =
+        (wasNear && bestDist > VEHICLE_INTERACT_DISTANCE + VEHICLE_DISTANCE_HYSTERESIS) ||
+        (!wasNear && bestDist < VEHICLE_INTERACT_DISTANCE - VEHICLE_DISTANCE_HYSTERESIS);
+
+      const shouldCommitNearest =
+        bestId !== prevNearest ||
+        crossedNearThreshold ||
+        (nowNear && Math.abs(bestDist - prevDist) > 0.9);
+
+      if (shouldCommitNearest) {
+        const vType = bestId ? bestId.split('-')[0] : null;
+        setNearestVehicle(bestId, bestDist, vType);
+      }
+
+      nearestVehicleElapsed.current = 0;
     }
 
     // Safety: reset if fallen
@@ -116,23 +226,44 @@ export function Player({ cameraMode }: PlayerProps) {
     _direction.set(0, 0, 0);
 
     if (cameraMode === 'firstPerson' || cameraMode === 'thirdPerson') {
-      _frontVector.set(0, 0, (backward ? 1 : 0) - (forward ? 1 : 0));
-      _sideVector.set((left ? 1 : 0) - (right ? 1 : 0), 0, 0);
-      _direction.subVectors(_frontVector, _sideVector).normalize().multiplyScalar(speed);
-      _cameraEuler.set(0, camera.rotation.y, 0);
-      _direction.applyEuler(_cameraEuler);
+      const forwardInput = (forward ? 1 : 0) - (backward ? 1 : 0);
+      const sideInput = (right ? 1 : 0) - (left ? 1 : 0);
+
+      // Use world direction instead of Euler yaw to avoid camera-angle jitter.
+      camera.getWorldDirection(_cameraForward);
+      _cameraForward.y = 0;
+      if (_cameraForward.lengthSq() < 0.0001) _cameraForward.set(0, 0, -1);
+      _cameraForward.normalize();
+      _cameraRight.crossVectors(_cameraForward, _upVector).normalize();
+
+      _direction
+        .addScaledVector(_cameraForward, forwardInput)
+        .addScaledVector(_cameraRight, sideInput);
+
+      if (_direction.lengthSq() > 0.0001) {
+        _direction.normalize().multiplyScalar(speed);
+      }
     } else {
       // Top-down — absolute directions
       _direction.z = (backward ? 1 : 0) - (forward ? 1 : 0);
       _direction.x = (left ? 1 : 0) - (right ? 1 : 0);
-      _direction.normalize().multiplyScalar(speed);
+      if (_direction.lengthSq() > 0.0001) {
+        _direction.normalize().multiplyScalar(speed);
+      }
     }
 
-    // Preserve Y velocity for gravity
+    // Preserve Y velocity for gravity and smooth X/Z acceleration.
     const currentVel = bodyRef.current.linvel();
-    bodyRef.current.setLinvel({ x: _direction.x, y: currentVel.y, z: _direction.z }, true);
-
     const isMoving = _direction.lengthSq() > 0.01;
+    const velBlend = 1 - Math.exp(-(isMoving ? 22 : 30) * dt);
+    _desiredVel.set(_direction.x, currentVel.y, _direction.z);
+
+    bodyRef.current.setLinvel({
+      x: THREE.MathUtils.lerp(currentVel.x, _desiredVel.x, velBlend),
+      y: currentVel.y,
+      z: THREE.MathUtils.lerp(currentVel.z, _desiredVel.z, velBlend),
+    }, true);
+
     const time = state.clock.getElapsedTime();
 
     if (characterRef.current) {
@@ -142,7 +273,7 @@ export function Player({ cameraMode }: PlayerProps) {
         let diff = targetRotation - currentRotation;
         while (diff < -Math.PI) diff += Math.PI * 2;
         while (diff > Math.PI) diff -= Math.PI * 2;
-        characterRef.current.rotation.y += diff * 10 * delta;
+        characterRef.current.rotation.y += diff * (1 - Math.exp(-18 * dt));
 
         const walkSpeed = 15;
         const walkAngle = 0.6;
@@ -161,61 +292,102 @@ export function Player({ cameraMode }: PlayerProps) {
       }
     }
 
-    // ─── CAMERA ── Smooth, delta‑based damping ───
-    _playerVec.set(pos.x, pos.y, pos.z);
+    // ─── CAMERA ── Smooth, delta‑based damping with vertical anti-jitter ───
+    cameraFocusPos.current.x = THREE.MathUtils.lerp(
+      cameraFocusPos.current.x,
+      pos.x,
+      1 - Math.exp(-22 * dt),
+    );
+    cameraFocusPos.current.z = THREE.MathUtils.lerp(
+      cameraFocusPos.current.z,
+      pos.z,
+      1 - Math.exp(-22 * dt),
+    );
 
-    // Smooth the player position to reduce vibration (frame‑rate independent)
-    const posDamp = 1 - Math.pow(0.0001, delta);
-    smoothedPos.current.lerp(_playerVec, posDamp);
+    // Ignore tiny Y oscillations while grounded to stop walking vibration.
+    const yDiff = pos.y - cameraFocusPos.current.y;
+    const isGrounded = Math.abs(currentVel.y) < 0.12;
+    if (!isGrounded || Math.abs(yDiff) > 0.09) {
+      const yDamp = 1 - Math.exp(-(isGrounded ? 4 : 10) * dt);
+      cameraFocusPos.current.y = THREE.MathUtils.lerp(cameraFocusPos.current.y, pos.y, yDamp);
+    }
+
+    const posDamp = 1 - Math.exp(-14 * dt);
+    smoothedPos.current.lerp(cameraFocusPos.current, posDamp);
 
     if (cameraMode === 'firstPerson') {
       _targetPos.copy(smoothedPos.current).add(_frontVector.set(0, 1.6, 0));
       camera.position.copy(_targetPos);
       if (characterRef.current) {
         _lookDir.set(0, 0, 1).applyEuler(_cameraEuler.set(0, characterRef.current.rotation.y, 0));
-        camera.lookAt(_targetPos.clone().add(_lookDir));
+        _lookTarget.copy(_targetPos).add(_lookDir);
+        camera.lookAt(_lookTarget);
       }
     } else if (cameraMode === 'thirdPerson') {
       _idealOffset.set(0, 10, 14);
+      _idealOffset.applyAxisAngle(_upVector, orbitYawRef.current);
+      _orbitAxis.crossVectors(_idealOffset, _upVector).normalize();
+      _idealOffset.applyAxisAngle(_orbitAxis, orbitPitchRef.current);
       _targetPos.copy(smoothedPos.current).add(_idealOffset);
 
-      // Raycast from player to ideal camera position to avoid building occlusion
-      _rayDir.copy(_targetPos).sub(smoothedPos.current).normalize();
-      const maxDist = _targetPos.distanceTo(smoothedPos.current);
-
-      _rayOrigin.copy(smoothedPos.current).add(_frontVector.set(0, 1.5, 0));
-      raycasterRef.current.set(_rayOrigin, _rayDir);
-      raycasterRef.current.far = maxDist;
-      raycasterRef.current.near = 0.5;
-
-      const intersects = raycasterRef.current.intersectObjects(scene.children, true);
-      let hitBuilding = false;
-
-      for (const hit of intersects) {
-        // Only consider building‑like meshes (those that cast shadows and are tall)
-        if (
-          hit.distance < maxDist &&
-          hit.distance > 1.5 &&
-          hit.object instanceof THREE.Mesh &&
-          hit.object.castShadow
-        ) {
-          // Place camera just before the obstruction
-          _targetPos.copy(smoothedPos.current)
-            .add(_frontVector.set(0, 1.5, 0))
-            .add(_rayDir.multiplyScalar(hit.distance - 0.8));
-          // Ensure camera stays above player
-          _targetPos.y = Math.max(_targetPos.y, smoothedPos.current.y + 3);
-          hitBuilding = true;
-          break;
-        }
+      // Build occluder list once; city geometry is static during gameplay.
+      if (!occludersInitialized.current) {
+        const nextOccluders: THREE.Object3D[] = [];
+        scene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.userData?.cameraOccluder) {
+            nextOccluders.push(obj);
+          }
+        });
+        cameraOccludersRef.current = nextOccluders;
+        occludersInitialized.current = true;
       }
 
-      const camDamp = 1 - Math.pow(0.005, delta);
+      // Run expensive occlusion checks at lower frequency to avoid stutter.
+      occlusionElapsed.current += dt;
+      if (occlusionElapsed.current >= 0.12) {
+        const rayTargets = cameraOccludersRef.current;
+
+        if (rayTargets.length > 0) {
+          _rayDir.copy(_targetPos).sub(smoothedPos.current).normalize();
+          const maxDist = _targetPos.distanceTo(smoothedPos.current);
+
+          _rayOrigin.copy(smoothedPos.current).add(_frontVector.set(0, 1.5, 0));
+          raycasterRef.current.set(_rayOrigin, _rayDir);
+          raycasterRef.current.far = maxDist;
+          raycasterRef.current.near = 0.5;
+
+          const intersects = raycasterRef.current.intersectObjects(rayTargets, false);
+          let occluded = false;
+
+          for (const hit of intersects) {
+            if (hit.distance < maxDist && hit.distance > 1.5) {
+              occludedCamTarget.current
+                .copy(smoothedPos.current)
+                .add(_frontVector.set(0, 1.5, 0))
+                .add(_rayDir.multiplyScalar(hit.distance - 0.8));
+              occludedCamTarget.current.y = Math.max(occludedCamTarget.current.y, smoothedPos.current.y + 3);
+              occluded = true;
+              break;
+            }
+          }
+
+          if (!occluded) {
+            occludedCamTarget.current.copy(_targetPos);
+          }
+        } else {
+          occludedCamTarget.current.copy(_targetPos);
+        }
+
+        occlusionElapsed.current = 0;
+      }
+
+      _targetPos.copy(occludedCamTarget.current);
+      const camDamp = 1 - Math.exp(-12 * dt);
       camera.position.lerp(_targetPos, camDamp);
       camera.lookAt(_rayOrigin.copy(smoothedPos.current).add(_frontVector.set(0, 1.5, 0)));
     } else if (cameraMode === 'topDown') {
       _targetPos.copy(smoothedPos.current).add(_frontVector.set(0, 30, 0.01));
-      const camDamp = 1 - Math.pow(0.005, delta);
+      const camDamp = 1 - Math.exp(-12 * dt);
       camera.position.lerp(_targetPos, camDamp);
       camera.lookAt(smoothedPos.current);
     }
@@ -227,6 +399,8 @@ export function Player({ cameraMode }: PlayerProps) {
       colliders="cuboid"
       mass={1}
       position={[0, 2, 0]}
+      linearDamping={3.5}
+      angularDamping={8}
       enabledRotations={[false, false, false]}
     >
       <group ref={characterRef}>
