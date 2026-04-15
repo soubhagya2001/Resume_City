@@ -98,7 +98,9 @@ interface FluffyGrassProps {
   avoidZones?: { x: number; z: number; radius: number }[];
 }
 
-export function FluffyGrass({ areaSize = 100, density = 8000, avoidZones = [] }: FluffyGrassProps) {
+const EMPTY_ZONES: { x: number; z: number; radius: number }[] = [];
+
+export function FluffyGrass({ areaSize = 100, density = 8000, avoidZones = EMPTY_ZONES }: FluffyGrassProps) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
   
   const geometry = useMemo(() => createGrassBladeGeometry(), []);

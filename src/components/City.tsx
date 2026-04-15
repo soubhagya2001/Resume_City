@@ -1,6 +1,6 @@
-import { useMemo, Suspense } from 'react';
+import { useMemo, Suspense, useState, useEffect } from 'react';
 import { Sky, Stars, Float, Text } from '@react-three/drei';
-import { RigidBody, CuboidCollider } from '@react-three/rapier';
+import { RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { FluffyGrass } from './FluffyGrass';
 
@@ -10,16 +10,79 @@ const ROAD_WIDTH = 7;
 const ROAD_LENGTH = 90; // from -45 to 45
 const ROAD_POSITIONS = [-20, 0, 20]; // x or z positions for the 3×3 grid
 
+/* ─── PARKING LOT ─── */
+function ParkingLot({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
+  return (
+    <group position={position} rotation={[0, rotation, 0]}>
+      {/* Asphalt */}
+      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[10, 8]} />
+        <meshStandardMaterial color="#374151" roughness={0.9} />
+      </mesh>
+      {/* Parking lines */}
+      {Array.from({ length: 4 }).map((_, i) => (
+        <mesh
+          key={i}
+          position={[-3.5 + i * 2.33, 0.04, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+        >
+          <planeGeometry args={[0.1, 7]} />
+          <meshStandardMaterial color="#e5e7eb" />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/* ─── BILLBOARD ─── */
+function Billboard({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
+  const [news, setNews] = useState("LOADING LATEST NEWS...");
+
+  useEffect(() => {
+    fetch('https://dummyjson.com/quotes/random')
+      .then(r => r.json())
+      .then(d => setNews('"' + d.quote + '"  - ' + d.author))
+      .catch(() => setNews("BREAKING NEWS: 3D PORTFOLIO IS EXTREMELY COOL!"));
+  }, []);
+
+  return (
+    <RigidBody type="fixed" position={position} rotation={[0, rotation, 0]} colliders="cuboid">
+      <mesh position={[0, 3, 0]} castShadow>
+        <cylinderGeometry args={[0.2, 0.2, 6, 8]} />
+        <meshStandardMaterial color="#1f2937" metalness={0.8} />
+      </mesh>
+      <mesh position={[0, 6, 0]} castShadow>
+        <boxGeometry args={[8, 3, 0.4]} />
+        <meshStandardMaterial color="#1f2937" metalness={0.8} />
+      </mesh>
+      <mesh position={[0, 6, 0.21]}>
+        <planeGeometry args={[7.6, 2.6]} />
+        <meshStandardMaterial color="#0f172a" />
+      </mesh>
+      <Text
+        position={[0, 6, 0.22]}
+        fontSize={0.3}
+        color="#38bdf8"
+        maxWidth={7}
+        textAlign="center"
+        anchorX="center"
+        anchorY="middle"
+      >
+        {news}
+      </Text>
+    </RigidBody>
+  );
+}
+
 /* ─── BUILDING ─── Stylized with windows, doors, roofs ─── */
-function Building({ position, width, height, depth, color, label }: {
-  position: [number, number, number]; width: number; height: number; depth: number; color: string; label?: string;
+function Building({ position, width, height, depth, color, label, design = 1 }: {
+  position: [number, number, number]; width: number; height: number; depth: number; color: string; label?: string; design?: 1 | 2 | 3;
 }) {
   const isTall = height > 10;
   const roofColor = isTall ? '#1e293b' : '#7f1d1d';
   const windowRows = Math.floor(height / 2.8);
   const windowCols = Math.max(1, Math.floor(width / 1.8));
 
-  // Memoize window light states so they don't flicker
   const windowStates = useMemo(() => ({
     front: Array.from({ length: windowRows * windowCols }, () => Math.random() > 0.3),
     back: Array.from({ length: windowRows * windowCols }, () => Math.random() > 0.4),
@@ -29,23 +92,48 @@ function Building({ position, width, height, depth, color, label }: {
     <RigidBody type="fixed" position={position} colliders="cuboid">
       <group>
         {/* Main Structure */}
-        <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
-          <boxGeometry args={[width, height, depth]} />
-          <meshStandardMaterial color={color} roughness={0.65} />
-        </mesh>
+        {design === 3 ? (
+          <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[width / 1.5, width / 1.5, height, 8]} />
+            <meshStandardMaterial color={color} roughness={0.65} />
+          </mesh>
+        ) : design === 2 ? (
+          <group>
+            <mesh position={[0, height / 3, 0]} castShadow receiveShadow>
+              <boxGeometry args={[width, height * 0.66, depth]} />
+              <meshStandardMaterial color={color} roughness={0.65} />
+            </mesh>
+            {/* Thinner top */}
+            <mesh position={[0, height - height / 6, 0]} castShadow receiveShadow>
+              <boxGeometry args={[width * 0.6, height * 0.33, depth * 0.6]} />
+              <meshStandardMaterial color={color} roughness={0.65} />
+            </mesh>
+          </group>
+        ) : (
+          <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[width, height, depth]} />
+            <meshStandardMaterial color={color} roughness={0.65} />
+          </mesh>
+        )}
 
         {/* Windows — front face */}
-        {Array.from({ length: windowRows }).map((_, floor) =>
+        {design !== 3 && Array.from({ length: windowRows }).map((_, floor) =>
           Array.from({ length: windowCols }).map((_, col) => {
             const idx = floor * windowCols + col;
             const lightOn = windowStates.front[idx];
+            // Adjust offset if building gets thinner
+            const isTopLevel = design === 2 && floor >= windowRows * 0.66;
+            const wCols = isTopLevel ? Math.max(1, Math.floor(windowCols * 0.6)) : windowCols;
+            if (col >= wCols) return null;
+            
+            const localDepth = isTopLevel ? depth * 0.6 : depth;
             return (
               <mesh
                 key={`wf-${floor}-${col}`}
                 position={[
-                  col * 1.6 - (windowCols * 1.6) / 2 + 0.8,
+                  col * 1.6 - (wCols * 1.6) / 2 + 0.8,
                   floor * 2.8 + 2,
-                  depth / 2 + 0.06,
+                  localDepth / 2 + 0.06,
                 ]}
               >
                 <boxGeometry args={[0.7, 1.0, 0.08]} />
@@ -61,58 +149,34 @@ function Building({ position, width, height, depth, color, label }: {
           })
         )}
 
-        {/* Windows — back face */}
-        {Array.from({ length: windowRows }).map((_, floor) =>
-          Array.from({ length: windowCols }).map((_, col) => {
-            const idx = floor * windowCols + col;
-            const lightOn = windowStates.back[idx];
-            return (
-              <mesh
-                key={`wb-${floor}-${col}`}
-                position={[
-                  col * 1.6 - (windowCols * 1.6) / 2 + 0.8,
-                  floor * 2.8 + 2,
-                  -depth / 2 - 0.06,
-                ]}
-              >
-                <boxGeometry args={[0.7, 1.0, 0.08]} />
-                <meshStandardMaterial
-                  color={lightOn ? '#fbbf24' : '#334155'}
-                  emissive={lightOn ? '#fde68a' : '#000000'}
-                  emissiveIntensity={lightOn ? 0.4 : 0}
-                  roughness={0.3}
-                />
-              </mesh>
-            );
-          })
-        )}
-
         {/* Door */}
         <mesh position={[0, 1.2, depth / 2 + 0.07]}>
           <boxGeometry args={[1.4, 2.4, 0.1]} />
           <meshStandardMaterial color="#78350f" roughness={0.85} />
         </mesh>
-        {/* Door handle */}
         <mesh position={[0.4, 1.1, depth / 2 + 0.14]}>
           <sphereGeometry args={[0.06, 8, 8]} />
           <meshStandardMaterial color="#fbbf24" metalness={0.9} roughness={0.1} />
         </mesh>
 
         {/* Roof */}
-        {isTall ? (
+        {design === 3 ? (
+          <mesh position={[0, height + 0.5, 0]} castShadow>
+            <cylinderGeometry args={[width / 1.4, width / 1.5, 1, 8]} />
+            <meshStandardMaterial color={roofColor} />
+          </mesh>
+        ) : isTall ? (
           <group position={[0, height + 0.25, 0]}>
             <mesh castShadow>
-              <boxGeometry args={[width + 0.5, 0.5, depth + 0.5]} />
+              <boxGeometry args={[design === 2 ? width * 0.7 : width + 0.5, 0.5, design === 2 ? depth * 0.7 : depth + 0.5]} />
               <meshStandardMaterial color={roofColor} roughness={0.8} />
             </mesh>
-            {/* AC unit */}
-            <mesh position={[width / 4, 0.6, 0]} castShadow>
+            <mesh position={[0, 0.6, 0]} castShadow>
               <boxGeometry args={[1.2, 0.8, 0.8]} />
               <meshStandardMaterial color="#94a3b8" metalness={0.5} />
             </mesh>
           </group>
         ) : (
-          /* Pyramid roof — rotated 45° so faces align with building walls */
           <mesh
             position={[0, height + 1.0, 0]}
             rotation={[0, Math.PI / 4, 0]}
@@ -124,7 +188,7 @@ function Building({ position, width, height, depth, color, label }: {
         )}
 
         {/* Awning for short buildings */}
-        {!isTall && (
+        {!isTall && design === 1 && (
           <mesh position={[0, 2.6, depth / 2 + 0.6]} castShadow>
             <boxGeometry args={[width * 0.9, 0.1, 1.2]} />
             <meshStandardMaterial color="#dc2626" roughness={0.7} />
@@ -141,7 +205,7 @@ function Building({ position, width, height, depth, color, label }: {
             anchorY="middle"
             outlineWidth={0.03}
             outlineColor="#000000"
-            font={undefined}
+            font={undefined} // Troika handles this natively
           >
             {label}
           </Text>
@@ -162,21 +226,29 @@ function Shop({ position, color, label }: {
 
 /* ─── STREETLIGHT ─── */
 function Streetlight({ position }: { position: [number, number, number] }) {
+  // Enhanced Modern LED style -> better aesthetics, zero point lights.
   return (
     <group position={position}>
+      {/* Main pole */}
       <mesh position={[0, 3, 0]} castShadow>
         <cylinderGeometry args={[0.08, 0.12, 6, 8]} />
-        <meshStandardMaterial color="#4b5563" metalness={0.8} roughness={0.3} />
+        <meshStandardMaterial color="#1f2937" metalness={0.8} roughness={0.3} />
       </mesh>
+      {/* Angled arm */}
       <mesh position={[0.6, 5.8, 0]} rotation={[0, 0, Math.PI / 6]} castShadow>
         <cylinderGeometry args={[0.05, 0.05, 1.4, 6]} />
-        <meshStandardMaterial color="#4b5563" metalness={0.8} />
+        <meshStandardMaterial color="#1f2937" metalness={0.8} />
       </mesh>
-      <mesh position={[1.0, 5.9, 0]}>
-        <sphereGeometry args={[0.2, 8, 8]} />
-        <meshStandardMaterial color="#fef08a" emissive="#fef08a" emissiveIntensity={1.5} />
+      {/* Modern rectangular LED head */}
+      <mesh position={[1.2, 5.95, 0]} rotation={[0, 0, 0.05]} castShadow>
+        <boxGeometry args={[1.0, 0.1, 0.3]} />
+        <meshStandardMaterial color="#1f2937" metalness={0.8} />
       </mesh>
-      <pointLight position={[1.0, 5.6, 0]} color="#fef08a" intensity={8} distance={15} decay={2} />
+      {/* Soft LED glow panel */}
+      <mesh position={[1.2, 5.89, 0]} rotation={[0, 0, 0.05]}>
+        <boxGeometry args={[0.9, 0.02, 0.2]} />
+        <meshStandardMaterial color="#e0f2fe" emissive="#e0f2fe" emissiveIntensity={2.5} />
+      </mesh>
     </group>
   );
 }
@@ -245,7 +317,7 @@ function RoundTree({ position, scale = 1 }: { position: [number, number, number]
   );
 }
 
-/* ─── FENCE SEGMENT ─── */
+/* ─── FENCE SEGMENT (For park mostly) ─── */
 function Fence({ start, end }: { start: [number, number, number]; end: [number, number, number] }) {
   const dx = end[0] - start[0];
   const dz = end[2] - start[2];
@@ -426,27 +498,42 @@ function CurvedRoad({ center, radius, startAngle, endAngle, width = ROAD_WIDTH, 
   );
 }
 
-/* ─── BOUNDARY WALL (invisible physics + visible barrier) ─── */
-function BoundaryWall({ position, width, depth }: {
-  position: [number, number, number]; width: number; depth: number;
+/* ─── BOUNDARY WALL (Now acts as an actual FENCE around the city) ─── */
+function FenceWall({ position, rotY, length }: {
+  position: [number, number, number]; rotY: number; length: number;
 }) {
+  const numPosts = Math.floor(length / 4);
   return (
-    <RigidBody type="fixed" position={position} colliders="cuboid">
-      {/* Tall invisible wall for physics */}
+    <RigidBody type="fixed" position={position} rotation={[0, rotY, 0]} colliders="cuboid">
+      {/* Invisible deep wall for physics preventing players from leaving */}
       <mesh position={[0, 10, 0]}>
-        <boxGeometry args={[width, 20, depth]} />
+        <boxGeometry args={[length, 20, 1]} />
         <meshStandardMaterial transparent opacity={0} />
       </mesh>
-      {/* Visible concrete barrier at base */}
+
+      {/* Concrete base */}
       <mesh position={[0, 0.4, 0]} castShadow>
-        <boxGeometry args={[width, 0.8, depth]} />
+        <boxGeometry args={[length, 0.8, 0.6]} />
         <meshStandardMaterial color="#6b7280" roughness={0.9} />
       </mesh>
-      {/* Metal railing */}
+
+      {/* Horizontal rails */}
       <mesh position={[0, 1.2, 0]}>
-        <boxGeometry args={[width, 0.06, depth]} />
-        <meshStandardMaterial color="#9ca3af" metalness={0.8} roughness={0.2} />
+        <boxGeometry args={[length, 0.05, 0.05]} />
+        <meshStandardMaterial color="#1f2937" metalness={0.8} />
       </mesh>
+      <mesh position={[0, 2.0, 0]}>
+        <boxGeometry args={[length, 0.05, 0.05]} />
+        <meshStandardMaterial color="#1f2937" metalness={0.8} />
+      </mesh>
+
+      {/* Vertical posts (spaced every 4 units) */}
+      {Array.from({ length: numPosts + 1 }).map((_, i) => (
+        <mesh key={i} position={[-length / 2 + i * 4, 1.4, 0]} castShadow>
+          <boxGeometry args={[0.1, 2.0, 0.1]} />
+          <meshStandardMaterial color="#1f2937" metalness={0.8} />
+        </mesh>
+      ))}
     </RigidBody>
   );
 }
@@ -464,28 +551,37 @@ export function City() {
       r: 15 + Math.random() * 10,
     })), []);
 
-  const scatteredTrees = useMemo(() =>
-    Array.from({ length: 30 }).map(() => ({
-      x: (Math.random() - 0.5) * 100,
-      z: (Math.random() - 0.5) * 100,
-      s: 0.7 + Math.random() * 0.6,
-      round: Math.random() > 0.5,
-    })).filter(t => {
-      // Avoid roads and buildings
-      const onRoad = ROAD_POSITIONS.some(r => Math.abs(t.x - r) < 5 || Math.abs(t.z - r) < 5);
+  const scatteredTrees = useMemo(() => {
+    const list: { x: number; z: number; s: number; round: boolean }[] = [];
+    let attempts = 0;
+    while (list.length < 30 && attempts < 200) {
+      attempts++;
+      const x = (Math.random() - 0.5) * 100;
+      const z = (Math.random() - 0.5) * 100;
+      
+      const onRoad = ROAD_POSITIONS.some(r => Math.abs(x - r) < 5 || Math.abs(z - r) < 5);
       const nearBuilding = [
         [-10, -10], [10, -10], [10, 10], [-10, 10],
         [-34, 10], [34, -10], [-10, -34], [10, 34],
         [-34, -10], [34, 10], [-10, 34], [10, -34],
-      ].some(([bx, bz]) => Math.abs(t.x - bx) < 6 && Math.abs(t.z - bz) < 6);
-      return !onRoad && !nearBuilding;
-    }), []);
+      ].some(([bx, bz]) => Math.abs(x - bx) < 8 && Math.abs(z - bz) < 8);
+      
+      // Ensure minimum distance of 3 units between trees
+      const overlaps = list.some(t => Math.pow(x - t.x, 2) + Math.pow(z - t.z, 2) < 9);
+
+      if (!onRoad && !nearBuilding && !overlaps) {
+        list.push({ x, z, s: 0.7 + Math.random() * 0.6, round: Math.random() > 0.5 });
+      }
+    }
+    return list;
+  }, []);
 
   return (
     <>
       {/* ─── SKY ─── */}
       <Sky distance={450000} sunPosition={[50, 25, 50]} inclination={0.2} azimuth={0.25} rayleigh={0.5} turbidity={0.4} />
-      <Stars radius={100} depth={50} count={1500} factor={4} saturation={0} fade speed={1} />
+      {/* Optimized stars count to save performance */}
+      <Stars radius={100} depth={50} count={500} factor={4} saturation={0} fade speed={1} />
 
       {/* ─── GROUND ─── */}
       <RigidBody type="fixed" colliders="cuboid" position={[0, -0.5, 0]}>
@@ -513,19 +609,19 @@ export function City() {
           ═══       CURVED ROAD CONNECTIONS AT BORDERS           ═══
           ═══════════════════════════════════════════════════════════ */}
 
-      {/* North edge (z = -45): semicircles curving north */}
+      {/* North edge (z = -45) */}
       <CurvedRoad center={[-10, 0.03, -45]} radius={10} startAngle={Math.PI} endAngle={2 * Math.PI} />
       <CurvedRoad center={[10, 0.03, -45]} radius={10} startAngle={Math.PI} endAngle={2 * Math.PI} />
 
-      {/* South edge (z = 45): semicircles curving south */}
+      {/* South edge (z = 45) */}
       <CurvedRoad center={[-10, 0.03, 45]} radius={10} startAngle={0} endAngle={Math.PI} />
       <CurvedRoad center={[10, 0.03, 45]} radius={10} startAngle={0} endAngle={Math.PI} />
 
-      {/* West edge (x = -45): semicircles curving west */}
+      {/* West edge (x = -45) */}
       <CurvedRoad center={[-45, 0.03, -10]} radius={10} startAngle={3 * Math.PI / 2} endAngle={Math.PI / 2} />
       <CurvedRoad center={[-45, 0.03, 10]} radius={10} startAngle={3 * Math.PI / 2} endAngle={Math.PI / 2} />
 
-      {/* East edge (x = 45): semicircles curving east */}
+      {/* East edge (x = 45) */}
       <CurvedRoad center={[45, 0.03, -10]} radius={10} startAngle={-Math.PI / 2} endAngle={Math.PI / 2} />
       <CurvedRoad center={[45, 0.03, 10]} radius={10} startAngle={-Math.PI / 2} endAngle={Math.PI / 2} />
 
@@ -552,27 +648,37 @@ export function City() {
           ═══       BUILDINGS — positioned WITHIN blocks         ═══
           ═══════════════════════════════════════════════════════════ */}
 
-      {/* Downtown tall buildings — one per inner block */}
-      <Building position={[-10, 0, -10]} width={7} height={18} depth={7} color="#94a3b8" label="TECH HQ" />
-      <Building position={[10, 0, -10]}  width={6} height={14} depth={6} color="#7dd3fc" label="SKYLINE" />
-      <Building position={[10, 0, 10]}   width={8} height={22} depth={8} color="#fcd34d" label="TOWER" />
-      <Building position={[-10, 0, 10]}  width={7} height={16} depth={7} color="#c4b5fd" label="PLAZA" />
+      {/* Downtown tall buildings — varied designs */}
+      <Building position={[-10, 0, -10]} width={7} height={18} depth={7} color="#94a3b8" label="TECH HQ" design={2} />
+      <ParkingLot position={[-10, 0, -20]} />
 
-      {/* Shops — in outer blocks, safely away from roads */}
+      <Building position={[10, 0, 10]}   width={8} height={22} depth={8} color="#fcd34d" label="TOWER" design={3} />
+      <ParkingLot position={[10, 0, 20]} />
+
+      {/* Shops — varied designs */}
       <Shop position={[-34, 0, 10]}  color="#f87171" label="CAFÉ" />
-      <Shop position={[-34, 0, -10]} color="#60a5fa" label="BOOKS" />
-      <Shop position={[34, 0, 10]}   color="#34d399" label="MARKET" />
+      <ParkingLot position={[-25, 0, 10]} rotation={Math.PI / 2} />
+
       <Shop position={[34, 0, -10]}  color="#fbbf24" label="BAKERY" />
-      <Shop position={[-10, 0, -34]} color="#a78bfa" label="MUSIC" />
-      <Shop position={[10, 0, -34]}  color="#f472b6" label="TOYS" />
+      <ParkingLot position={[25, 0, -10]} rotation={Math.PI / 2} />
+
       <Shop position={[-10, 0, 34]}  color="#38bdf8" label="DINER" />
-      <Shop position={[10, 0, 34]}   color="#fb923c" label="PIZZA" />
+      <ParkingLot position={[-10, 0, 25]} />
+
+      <Building position={[10, 0, -34]} width={5} height={7} depth={5} color="#f472b6" label="TOYS" design={2} />
+      <ParkingLot position={[10, 0, -25]} />
+
+      {/* Billboards */}
+      <Billboard position={[-15, 0, -4]} rotation={0} />
+      <Billboard position={[15, 0, 4]} rotation={Math.PI} />
+
 
       {/* ═══════════════════════════════════════════════════════════
           ═══                 STREETLIGHTS                       ═══
           ═══════════════════════════════════════════════════════════ */}
+      {/* Drastically reduced the number to save performance (only 9 spread out) */}
       {ROAD_POSITIONS.map(x =>
-        [-40, -25, -10, 10, 25, 40].map(z => (
+        [-30, 0, 30].map(z => (
           <Streetlight key={`sl-${x}-${z}`} position={[x + 4, 0, z]} />
         ))
       )}
@@ -580,17 +686,14 @@ export function City() {
       {/* ═══════════════════════════════════════════════════════════
           ═══                 STREET FURNITURE                   ═══
           ═══════════════════════════════════════════════════════════ */}
-      <Bench position={[-25, 0, -25]} rotation={Math.PI / 4} />
-      <Bench position={[25, 0, -25]} rotation={-Math.PI / 4} />
-      <Bench position={[-25, 0, 25]} rotation={-Math.PI / 4} />
-      <Bench position={[25, 0, 25]} rotation={Math.PI / 4} />
-      <Bench position={[-8, 0, 0]} rotation={Math.PI / 2} />
-      <Bench position={[8, 0, 0]} rotation={-Math.PI / 2} />
-
+      {/* Benches placed near houses/shops instead of middle of nowhere */}
+      <Bench position={[-10, 0, -3]} rotation={0} />
+      <Bench position={[10, 0, 17]} rotation={Math.PI} />
+      <Bench position={[-28, 0, 10]} rotation={Math.PI / 2} />
+      <Bench position={[28, 0, -10]} rotation={-Math.PI / 2} />
+      
       <Hydrant position={[-16, 0, -8]} />
       <Hydrant position={[16, 0, 8]} />
-      <Hydrant position={[-25, 0, 14]} />
-      <Hydrant position={[25, 0, -14]} />
 
       <Mailbox position={[-25, 0, -5]} />
       <Mailbox position={[25, 0, 5]} />
@@ -599,11 +702,7 @@ export function City() {
           ═══                    PARK                            ═══
           ═══════════════════════════════════════════════════════════ */}
       <group position={[-34, 0, -34]}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} receiveShadow>
-          <circleGeometry args={[14, 32]} />
-          <meshStandardMaterial color="#22c55e" />
-        </mesh>
-        {/* Fountain */}
+        {/* Fountain core */}
         <group>
           <mesh position={[0, 0.4, 0]} castShadow>
             <cylinderGeometry args={[3, 3, 0.8, 24]} />
@@ -652,12 +751,10 @@ export function City() {
       {/* ═══════════════════════════════════════════════════════════
           ═══              BOUNDARY WALLS                        ═══
           ═══════════════════════════════════════════════════════════ */}
-      {/* North & South walls */}
-      <BoundaryWall position={[0, 0, -CITY_BOUNDARY]} width={CITY_BOUNDARY * 2 + 2} depth={1} />
-      <BoundaryWall position={[0, 0, CITY_BOUNDARY]}  width={CITY_BOUNDARY * 2 + 2} depth={1} />
-      {/* East & West walls */}
-      <BoundaryWall position={[-CITY_BOUNDARY, 0, 0]} width={1} depth={CITY_BOUNDARY * 2 + 2} />
-      <BoundaryWall position={[CITY_BOUNDARY, 0, 0]}  width={1} depth={CITY_BOUNDARY * 2 + 2} />
+      <FenceWall position={[0, 0, -CITY_BOUNDARY]} rotY={0} length={CITY_BOUNDARY * 2 + 2} />
+      <FenceWall position={[0, 0, CITY_BOUNDARY]}  rotY={0} length={CITY_BOUNDARY * 2 + 2} />
+      <FenceWall position={[-CITY_BOUNDARY, 0, 0]} rotY={Math.PI / 2} length={CITY_BOUNDARY * 2 + 2} />
+      <FenceWall position={[CITY_BOUNDARY, 0, 0]}  rotY={Math.PI / 2} length={CITY_BOUNDARY * 2 + 2} />
 
       {/* ═══════════════════════════════════════════════════════════
           ═══                MOUNTAINS                           ═══
@@ -674,8 +771,9 @@ export function City() {
       ))}
 
       {/* ─── FLUFFY GRASS ─── */}
+      {/* Lower density drastically to improve performance from 6000 down to 1000 */}
       <Suspense fallback={null}>
-        <FluffyGrass areaSize={140} density={6000} />
+        <FluffyGrass areaSize={140} density={1000} />
       </Suspense>
 
       {/* ═══════════════════════════════════════════════════════════

@@ -46,8 +46,47 @@ const VEHICLE_SPECS = {
    ═══           VISUAL MESHES FOR EACH VEHICLE TYPE          ═══
    ═══════════════════════════════════════════════════════════════ */
 
+function RiderMesh({ type }: { type: 'car' | 'motorcycle' | 'bicycle' }) {
+  if (type === 'car') return null; // Hidden inside the car cabin
+
+  const posOffset = type === 'bicycle' ? [0, 1.1, 0.1] : [0, 1.05, 0.2];
+
+  return (
+    <group position={posOffset as [number, number, number]}>
+      {/* Torso */}
+      <mesh position={[0, 0, 0]} rotation={[0.3, 0, 0]} castShadow>
+        <boxGeometry args={[0.4, 0.6, 0.25]} />
+        <meshStandardMaterial color="#ff6b6b" roughness={0.4} />
+      </mesh>
+      {/* Head */}
+      <mesh position={[0, 0.45, 0.05]} castShadow>
+        <boxGeometry args={[0.35, 0.35, 0.35]} />
+        <meshStandardMaterial color="#feca57" />
+      </mesh>
+      {/* Arms stretching forward to handle bars */}
+      <mesh position={[-0.25, 0.15, -0.3]} rotation={[-Math.PI / 4, 0, 0]} castShadow>
+        <boxGeometry args={[0.1, 0.1, 0.6]} />
+        <meshStandardMaterial color="#ff6b6b" />
+      </mesh>
+      <mesh position={[0.25, 0.15, -0.3]} rotation={[-Math.PI / 4, 0, 0]} castShadow>
+        <boxGeometry args={[0.1, 0.1, 0.6]} />
+        <meshStandardMaterial color="#ff6b6b" />
+      </mesh>
+      {/* Legs straddling the bike */}
+      <mesh position={[-0.15, -0.4, 0.1]} rotation={[0, 0, Math.PI / 8]} castShadow>
+        <boxGeometry args={[0.15, 0.5, 0.15]} />
+        <meshStandardMaterial color="#54a0ff" />
+      </mesh>
+      <mesh position={[0.15, -0.4, 0.1]} rotation={[0, 0, -Math.PI / 8]} castShadow>
+        <boxGeometry args={[0.15, 0.5, 0.15]} />
+        <meshStandardMaterial color="#54a0ff" />
+      </mesh>
+    </group>
+  );
+}
+
 /* ─── CAR MESH ─── Sedan‑style, detailed ─── */
-function CarMesh({ color = '#e74c3c' }: { color?: string }) {
+function CarMesh({ color = '#e74c3c', isActive }: { color?: string, isActive?: boolean }) {
   return (
     <group>
       {/* Lower chassis */}
@@ -119,12 +158,13 @@ function CarMesh({ color = '#e74c3c' }: { color?: string }) {
           </mesh>
         </group>
       ))}
+      {isActive && <RiderMesh type="car" />}
     </group>
   );
 }
 
 /* ─── MOTORCYCLE MESH ─── Sporty bike ─── */
-function MotorcycleMesh({ color = '#e74c3c' }: { color?: string }) {
+function MotorcycleMesh({ color = '#e74c3c', isActive }: { color?: string, isActive?: boolean }) {
   return (
     <group>
       {/* Main body / frame */}
@@ -229,12 +269,13 @@ function MotorcycleMesh({ color = '#e74c3c' }: { color?: string }) {
           <meshStandardMaterial color="#636e72" metalness={0.7} />
         </mesh>
       ))}
+      {isActive && <RiderMesh type="motorcycle" />}
     </group>
   );
 }
 
 /* ─── BICYCLE MESH ─── City‑style bicycle ─── */
-function BicycleMesh({ color = '#3498db' }: { color?: string }) {
+function BicycleMesh({ color = '#3498db', isActive }: { color?: string, isActive?: boolean }) {
   return (
     <group>
       {/* Frame — main triangle */}
@@ -301,7 +342,7 @@ function BicycleMesh({ color = '#3498db' }: { color?: string }) {
         </mesh>
       ))}
       {/* Front wheel */}
-      <mesh position={[0, 0.3, -0.5]} rotation={[0, 0, Math.PI / 2]} castShadow>
+      <mesh position={[0, 0.3, -0.5]} rotation={[0, Math.PI / 2, 0]} castShadow>
         <torusGeometry args={[0.25, 0.02, 8, 24]} />
         <meshStandardMaterial color="#1a1a2e" />
       </mesh>
@@ -311,7 +352,7 @@ function BicycleMesh({ color = '#3498db' }: { color?: string }) {
         <meshStandardMaterial color="#9ca3af" metalness={0.9} />
       </mesh>
       {/* Rear wheel */}
-      <mesh position={[0, 0.3, 0.4]} rotation={[0, 0, Math.PI / 2]} castShadow>
+      <mesh position={[0, 0.3, 0.4]} rotation={[0, Math.PI / 2, 0]} castShadow>
         <torusGeometry args={[0.25, 0.02, 8, 24]} />
         <meshStandardMaterial color="#1a1a2e" />
       </mesh>
@@ -350,6 +391,7 @@ function BicycleMesh({ color = '#3498db' }: { color?: string }) {
         <boxGeometry args={[0.02, 0.28, 0.02]} />
         <meshStandardMaterial color="#636e72" metalness={0.6} />
       </mesh>
+      {isActive && <RiderMesh type="bicycle" />}
     </group>
   );
 }
@@ -504,9 +546,9 @@ export function Vehicle({ id, type, position, rotation = 0, color, cameraMode }:
     >
       <CuboidCollider args={specs.collider} position={[0, specs.colliderY, 0]} />
       <group>
-        {type === 'car' && <CarMesh color={color} />}
-        {type === 'motorcycle' && <MotorcycleMesh color={color} />}
-        {type === 'bicycle' && <BicycleMesh color={color} />}
+        {type === 'car' && <CarMesh color={color} isActive={isActive} />}
+        {type === 'motorcycle' && <MotorcycleMesh color={color} isActive={isActive} />}
+        {type === 'bicycle' && <BicycleMesh color={color} isActive={isActive} />}
       </group>
     </RigidBody>
   );

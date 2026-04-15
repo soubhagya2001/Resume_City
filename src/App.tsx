@@ -19,8 +19,34 @@ import { useGameStore } from './store';
 
 export default function App() {
   const [selectedSection, setSelectedSection] = useState<ResumeSection | null>(null);
-  const [showInstructions, setShowInstructions] = useState(true);
+  const [showInstructions, setShowInstructions] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
   const [cameraMode, setCameraMode] = useState<'firstPerson' | 'thirdPerson' | 'topDown'>('thirdPerson');
+  
+  const [progress, setProgress] = useState(0);
+  
+  useEffect(() => {
+    const duration = 1800; // 1.8 seconds loading screen
+    const interval = 30;
+    const steps = duration / interval;
+    let currentStep = 0;
+
+    const timer = setInterval(() => {
+      currentStep++;
+      const nextProgress = Math.min((currentStep / steps) * 100, 100);
+      setProgress(nextProgress);
+      
+      if (currentStep >= steps) {
+        clearInterval(timer);
+        setTimeout(() => {
+          setIsLoaded(true);
+          setShowInstructions(true);
+        }, 400);
+      }
+    }, interval);
+
+    return () => clearInterval(timer);
+  }, []);
 
   const controlMode = useGameStore((state) => state.controlMode);
   const nearestVehicleDistance = useGameStore((state) => state.nearestVehicleDistance);
@@ -121,14 +147,38 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      {/* Loading Overlay */}
+      <AnimatePresence>
+        {!isLoaded && (
+          <motion.div
+            initial={{ opacity: 1 }}
+            exit={{ opacity: 0, scale: 0.9, filter: 'blur(10px)' }}
+            className="absolute inset-0 z-30 flex items-center justify-center bg-white/80 backdrop-blur-md"
+          >
+            <div className="bg-white p-10 rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.1)] flex flex-col items-center gap-6 max-w-md text-center border-4 border-[#f1f2f6]">
+              <h2 className="text-3xl font-black text-[#2d3436]">Building the City...</h2>
+              <div className="w-full bg-gray-200 rounded-full h-4 mt-2">
+                <div 
+                  className="bg-[#ff6b6b] h-4 rounded-full transition-all duration-300" 
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+              <p className="text-[#636e72] font-medium font-mono border bg-gray-50 px-3 py-1 rounded">
+                [{Math.round(progress)}%] Loading Assets
+              </p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Instructions Overlay */}
       <AnimatePresence>
-        {showInstructions && (
+        {isLoaded && showInstructions && (
           <motion.div
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9, filter: 'blur(10px)' }}
-            className="absolute inset-0 z-20 flex items-center justify-center bg-white/40 backdrop-blur-sm"
+            className="absolute inset-0 z-20 flex items-center justify-center bg-black/20 backdrop-blur-sm"
           >
             <div className="bg-white p-10 rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.1)] flex flex-col items-center gap-8 max-w-md text-center border-4 border-[#f1f2f6]">
               <div>
