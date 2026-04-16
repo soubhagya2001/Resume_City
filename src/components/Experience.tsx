@@ -23,7 +23,11 @@ const VEHICLES = [
   { id: 'bicycle-green',   type: 'bicycle' as const,    position: [-6, 0.4, 15] as [number, number, number],   rotation: -Math.PI / 3,color: '#27ae60' },
 ];
 
-export function Experience({ onSelectSection, cameraMode, environmentMode }: ExperienceProps) {
+export function Experience({
+  onSelectSection,
+  cameraMode,
+  environmentMode,
+}: ExperienceProps) {
   return (
     <KeyboardControls
       map={[

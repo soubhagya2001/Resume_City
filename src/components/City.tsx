@@ -4,6 +4,7 @@ import { Float, Sky, Stars } from '@react-three/drei';
 import { RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { FluffyGrass } from './FluffyGrass';
+import { resumeData, type ResumeSectionId } from '../data/resumeData';
 import {
   CITY_BOUNDARY,
   ROAD_CURVE_RADIUS,
@@ -41,7 +42,13 @@ import {
 
 export type EnvironmentMode = 'auto' | 'day' | 'evening' | 'night';
 
-export function City({ environmentMode = 'auto' }: { environmentMode?: EnvironmentMode }) {
+interface CityProps {
+  environmentMode?: EnvironmentMode;
+}
+
+const EDUCATION_GUIDE_POSITION: [number, number, number] = [13.4, 0, 17.02];
+
+export function City({ environmentMode = 'auto' }: CityProps) {
   const ambientRef = useRef<THREE.AmbientLight>(null!);
   const sunLightRef = useRef<THREE.DirectionalLight>(null!);
   const moonLightRef = useRef<THREE.DirectionalLight>(null!);
@@ -109,6 +116,24 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
     list.push(movedTree);
 
     return list;
+  }, []);
+
+  const sectionTitles = useMemo(() => {
+    const titleById = new Map<ResumeSectionId, string>();
+
+    resumeData.forEach((section) => {
+      titleById.set(section.id, section.title.toUpperCase());
+    });
+
+    const getSectionLabel = (id: ResumeSectionId, fallback: string) => titleById.get(id) ?? fallback;
+
+    return {
+      experience: getSectionLabel('experience', 'WORK EXPERIENCE'),
+      education: getSectionLabel('education', 'EDUCATION'),
+      skills: getSectionLabel('skills', 'TECHNICAL SKILLS'),
+      projects: getSectionLabel('projects', 'FEATURED PROJECTS'),
+      contact: getSectionLabel('contact', 'CONTACT'),
+    };
   }, []);
 
   useFrame((_, delta) => {
@@ -197,6 +222,7 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
         </mesh>
       </RigidBody>
 
+      {/* Main 3x3 road grid crossing the city core at x/z = -20, 0, 20. */}
       {ROAD_POSITIONS.map((x) => (
         <Road key={`rv-${x}`} position={[x, 0.03, 0]} width={7} length={ROAD_LENGTH} />
       ))}
@@ -227,6 +253,7 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
         </group>
       ))}
 
+      {/* Landmark blocks: TECH HQ and HOME in the middle, shops spread on outer spokes. */}
       <Building position={[-10, 0, -10]} width={7} height={18} depth={7} color="#94a3b8" label="TECH HQ" design={2} />
       <ParkingLot position={[-10, 0, -20]} />
       <Building position={[10, 0, 10]} width={6.4} height={5.8} depth={6.4} color="#fde68a" label="HOME" design={1} />
@@ -239,15 +266,16 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
       <Building position={[10, 0, -34]} width={5} height={7} depth={5} color="#f472b6" label="TOYS" design={2} />
       <ParkingLot position={[10, 0, -25]} />
 
+      {/* Wayfinding boards around the center: west board is near TECH HQ lane, east board near HOME lane. */}
       <DirectionSignboard
         position={[-24, 0, -4]}
         rotation={Math.PI / 2}
         title="CITY ROUTE"
         lines={[
-          '^|WORK EXPERIENCE|0.12 Km',
-          '^|PROJECTS|0.34 Km',
-          '> |SKILLS HOUSE|0.19 Km',
-          '< |CONTACT|0.52 Km',
+          `^|${sectionTitles.experience}|0.12 Km`,
+          `^|${sectionTitles.projects}|0.34 Km`,
+          `> |${sectionTitles.skills}|0.19 Km`,
+          `< |${sectionTitles.contact}|0.52 Km`,
         ]}
       />
       <DirectionSignboard
@@ -255,13 +283,14 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
         rotation={-Math.PI / 2}
         title="RING ROAD GUIDE"
         lines={[
-          '^|EDUCATION|0.18 Km',
+          `^|${sectionTitles.education}|0.18 Km`,
           '^|CITY CENTER|0.09 Km',
-          '< |EXPERIENCE|0.26 Km',
-          '> |HOME / SKILLS|0.15 Km',
+          `< |${sectionTitles.experience}|0.26 Km`,
+          `> |HOME / ${sectionTitles.skills}|0.15 Km`,
         ]}
       />
 
+      {/* Streetlights ring every major junction and outer curved connectors. */}
       {[
         { position: [-24, 0, -32] as [number, number, number], rotation: 0 },
         { position: [24, 0, -32] as [number, number, number], rotation: Math.PI },
@@ -283,9 +312,10 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
         <Streetlight key={`streetlight-${i}`} position={sl.position} rotation={sl.rotation} nightFactorRef={nightFactorRef} />
       ))}
 
+      {/* Street furniture cluster near homes/shops and beside central signboards. */}
       <Bench position={[-13.2, 0, -2.8]} rotation={0} />
       <Bench position={[13.4, 0, 17]} rotation={0} />
-      <SeatedPerson position={[13.4, 0, 17.02]} rotation={0} color="#0ea5e9" />
+      <SeatedPerson position={EDUCATION_GUIDE_POSITION} rotation={0} color="#0ea5e9" />
       <Bench position={[-28, 0, 10]} rotation={Math.PI / 2} />
       <Bench position={[28, 0, -10]} rotation={-Math.PI / 2} />
       <Hydrant position={[-16, 0, -8]} />
@@ -302,6 +332,7 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
       <TrashCan position={[-36, 0, -4]} />
       <TrashCan position={[36, 0, 4]} />
 
+      {/* Traffic lights placed at the center and two diagonal four-way intersections. */}
       <TrafficLight position={[-20 + 4.4, 0, -20 + 4.4]} rotation={Math.PI} nightFactorRef={nightFactorRef} />
       <TrafficLight position={[-20 - 4.4, 0, -20 - 4.4]} rotation={0} nightFactorRef={nightFactorRef} />
       <TrafficLight position={[20 + 4.4, 0, 20 + 4.4]} rotation={Math.PI} nightFactorRef={nightFactorRef} />
@@ -309,15 +340,16 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
       <TrafficLight position={[4.4, 0, -4.4]} rotation={Math.PI / 2} nightFactorRef={nightFactorRef} />
       <TrafficLight position={[-4.4, 0, 4.4]} rotation={-Math.PI / 2} nightFactorRef={nightFactorRef} />
 
+      {/* District boards: central, south district, west block, and east block guides. */}
       <DirectionSignboard
         position={[-4, 0, -15]}
         rotation={Math.PI}
         title="RESUME DIRECTIONS"
         lines={[
-          'WEST -> Work Experience',
-          'EAST -> Education',
-          'SW -> Featured Projects',
-          'SE -> Technical Skills',
+          `WEST -> ${sectionTitles.experience}`,
+          `EAST -> ${sectionTitles.education}`,
+          `SW -> ${sectionTitles.projects}`,
+          `SE -> ${sectionTitles.skills}`,
         ]}
       />
       <DirectionSignboard
@@ -325,10 +357,10 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
         rotation={0}
         title="SOUTH DISTRICT"
         lines={[
-          'YOU ARE NEAR Contact',
+          `YOU ARE NEAR ${sectionTitles.contact}`,
           'NORTH -> City Core',
-          'WEST -> Projects',
-          'EAST -> Skills / Education',
+          `WEST -> ${sectionTitles.projects}`,
+          `EAST -> ${sectionTitles.skills} / ${sectionTitles.education}`,
         ]}
       />
       <DirectionSignboard
@@ -336,9 +368,9 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
         rotation={Math.PI / 2}
         title="WEST BLOCK"
         lines={[
-          'NORTH WEST -> Projects',
-          'EAST -> Work Experience',
-          'SE -> Contact',
+          `NORTH WEST -> ${sectionTitles.projects}`,
+          `EAST -> ${sectionTitles.experience}`,
+          `SE -> ${sectionTitles.contact}`,
           'CENTER -> Main Roads',
         ]}
       />
@@ -347,13 +379,14 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
         rotation={-Math.PI / 2}
         title="EAST BLOCK"
         lines={[
-          'NE -> Education',
-          'SOUTH -> Skills',
-          'WEST -> Experience',
-          'SW -> Contact',
+          `NE -> ${sectionTitles.education}`,
+          `SOUTH -> ${sectionTitles.skills}`,
+          `WEST -> ${sectionTitles.experience}`,
+          `SW -> ${sectionTitles.contact}`,
         ]}
       />
 
+      {/* South-west corner park landmark with fountain, benches, ducks, and fences. */}
       <group position={[-34, 0, -34]}>
         <group>
           <mesh position={[0, 0.4, 0]} castShadow>
@@ -395,6 +428,7 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
         <Duck startPos={[0, 0.8, -1.5]} minZ={-2.2} maxZ={2.2} />
       </group>
 
+      {/* Animal roaming zones: dogs near roads, cows in wide outer grass fields. */}
       <Dog startPos={[-15, 0, -4]} minX={-18} maxX={-11} />
       <Dog startPos={[15, 0, 16]} minX={12} maxX={18} />
       <Dog startPos={[-6, 0, 30]} minX={-15} maxX={-5} />
@@ -404,6 +438,7 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
       <Cow startPos={[34, 0, 40]} roamRadius={2.5} />
       <Cow startPos={[-44, 0, 36]} roamRadius={2.2} />
 
+      {/* Pedestrians are concentrated near block entries and around the park edges. */}
       <Person position={[32, 0, -6]} rotation={-Math.PI / 4} color="#34d399" chatting />
       <Person position={[31, 0, -5]} rotation={(3 * Math.PI) / 4} color="#60a5fa" chatting />
       <Person position={[-12, 0, 30]} rotation={Math.PI / 2} color="#f472b6" />
@@ -411,6 +446,7 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
       <Person position={[-36, 0, -38]} rotation={Math.PI / 4} color="#e0f2fe" />
       <Person position={[-11, 0, -4.5]} rotation={Math.PI / 6} color="#818cf8" />
 
+      {/* Scatter trees avoid roads/signboards and leave the south district sign area open. */}
       {scatteredTrees.map((t, i) =>
         t.round ? (
           <RoundTree key={`st-${i}`} position={[t.x, 0, t.z]} scale={t.s} />
@@ -419,11 +455,13 @@ export function City({ environmentMode = 'auto' }: { environmentMode?: Environme
         ),
       )}
 
+      {/* Perimeter walls define the playable city boundary. */}
       <FenceWall position={[0, 0, -CITY_BOUNDARY]} rotY={0} length={CITY_BOUNDARY * 2 + 2} />
       <FenceWall position={[0, 0, CITY_BOUNDARY]} rotY={0} length={CITY_BOUNDARY * 2 + 2} />
       <FenceWall position={[-CITY_BOUNDARY, 0, 0]} rotY={Math.PI / 2} length={CITY_BOUNDARY * 2 + 2} />
       <FenceWall position={[CITY_BOUNDARY, 0, 0]} rotY={Math.PI / 2} length={CITY_BOUNDARY * 2 + 2} />
 
+      {/* Mountain ring outside the fence creates a horizon backdrop around the city. */}
       {mountains.map((m, i) => (
         <mesh key={`mt-${i}`} position={[m.x, m.h / 2 - 5, m.z]} receiveShadow>
           <coneGeometry args={[m.r, m.h, 6]} />

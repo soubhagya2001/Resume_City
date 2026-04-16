@@ -7,7 +7,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Experience } from './components/Experience';
 import { Minimap } from './components/Minimap';
 import { type EnvironmentMode } from './components/City.tsx';
-import { ResumeSection } from './data/resumeData';
+import { ResumeSection, resumeProfile } from './data/resumeData';
 import {
   Dialog,
   DialogContent,
@@ -23,6 +23,8 @@ const RIDE_DISTANCE = 6;
 
 export default function App() {
   const [selectedSection, setSelectedSection] = useState<ResumeSection | null>(null);
+  const [educationSlideIndex, setEducationSlideIndex] = useState(0);
+  const [educationSlideDirection, setEducationSlideDirection] = useState<1 | -1>(1);
   const [showInstructions, setShowInstructions] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [cameraMode, setCameraMode] = useState<'firstPerson' | 'thirdPerson' | 'topDown'>('thirdPerson');
@@ -131,11 +133,30 @@ export default function App() {
     ? nearestVehicleType.charAt(0).toUpperCase() + nearestVehicleType.slice(1)
     : 'Vehicle';
 
+  const educationItems = resumeProfile.education;
+  const activeEducation = educationItems[educationSlideIndex] ?? null;
+  const canSlideEducation = educationItems.length > 1;
+
+  const moveEducationSlide = (direction: 1 | -1) => {
+    if (!canSlideEducation) return;
+    setEducationSlideDirection(direction);
+    setEducationSlideIndex((prev) => (prev + direction + educationItems.length) % educationItems.length);
+  };
+
+  const handleSelectSection = (section: ResumeSection) => {
+    if (section.id === 'education') {
+      setEducationSlideIndex(0);
+      setEducationSlideDirection(1);
+    }
+
+    setSelectedSection(section);
+  };
+
   return (
     <div className="relative w-full h-screen bg-[#f5f5f5] overflow-hidden font-sans selection:bg-[#ff6b6b] selection:text-white">
       {/* 3D Scene */}
       <Experience
-        onSelectSection={setSelectedSection}
+        onSelectSection={handleSelectSection}
         cameraMode={cameraMode}
         environmentMode={environmentMode}
       />
@@ -324,15 +345,97 @@ export default function App() {
                 {selectedSection?.title}
               </DialogTitle>
               <DialogDescription className="text-[#636e72] font-medium text-base mt-2">
-                Exploring the {selectedSection?.type} section of my professional journey.
+                {selectedSection?.id === 'education'
+                  ? 'Browse my education journey through a sliding carousel.'
+                  : `Exploring the ${selectedSection?.type} section of my professional journey.`}
               </DialogDescription>
             </DialogHeader>
 
-            <ScrollArea className="mt-6 max-h-[40vh] pr-4">
-              <div className="whitespace-pre-wrap text-[#2d3436] leading-relaxed font-medium text-lg">
-                {selectedSection?.content}
+            {selectedSection?.id === 'education' ? (
+              <div className="mt-6">
+                <div className="relative min-h-[240px] overflow-hidden rounded-2xl border border-[#e2e8f0] bg-gradient-to-br from-[#f8fbff] via-white to-[#f1f5f9] p-5 shadow-inner">
+                  <AnimatePresence mode="wait" initial={false}>
+                    {activeEducation ? (
+                      <motion.div
+                        key={`edu-${educationSlideIndex}`}
+                        initial={{ opacity: 0, x: educationSlideDirection > 0 ? 56 : -56 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: educationSlideDirection > 0 ? -56 : 56 }}
+                        transition={{ duration: 0.24, ease: 'easeOut' }}
+                        className="space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <h3 className="max-w-[76%] text-2xl font-black leading-tight text-[#1e293b]">
+                            {activeEducation.degree}
+                          </h3>
+                          <span className="rounded-full bg-[#ff6b6b] px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-white">
+                            Card {educationSlideIndex + 1}
+                          </span>
+                        </div>
+
+                        <p className="text-lg font-semibold text-[#0f766e]">{activeEducation.institution}</p>
+
+                        <div className="flex flex-wrap gap-2">
+                          <span className="rounded-full border border-[#cbd5e1] bg-white px-3 py-1 text-xs font-semibold text-[#334155]">
+                            {activeEducation.duration}
+                          </span>
+                          {activeEducation.cgpa ? (
+                            <span className="rounded-full border border-[#facc15]/45 bg-[#fef9c3] px-3 py-1 text-xs font-semibold text-[#92400e]">
+                              CGPA {activeEducation.cgpa}
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <p className="text-[15px] leading-relaxed text-[#334155]">{activeEducation.details}</p>
+                      </motion.div>
+                    ) : null}
+                  </AnimatePresence>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between gap-3">
+                  <button
+                    onClick={() => moveEducationSlide(-1)}
+                    disabled={!canSlideEducation}
+                    className="rounded-xl border border-[#d1d5db] bg-white px-4 py-2 text-xs font-black uppercase tracking-[0.12em] text-[#1f2937] transition hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Prev
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    {educationItems.map((entry, index) => (
+                      <button
+                        key={`${entry.degree}-${index}`}
+                        onClick={() => {
+                          if (index === educationSlideIndex) return;
+                          setEducationSlideDirection(index > educationSlideIndex ? 1 : -1);
+                          setEducationSlideIndex(index);
+                        }}
+                        className={`h-2.5 rounded-full transition-all ${
+                          educationSlideIndex === index
+                            ? 'w-8 bg-[#ff6b6b]'
+                            : 'w-2.5 bg-[#cbd5e1] hover:bg-[#94a3b8]'
+                        }`}
+                        aria-label={`Go to education slide ${index + 1}`}
+                      />
+                    ))}
+                  </div>
+
+                  <button
+                    onClick={() => moveEducationSlide(1)}
+                    disabled={!canSlideEducation}
+                    className="rounded-xl border border-[#d1d5db] bg-white px-4 py-2 text-xs font-black uppercase tracking-[0.12em] text-[#1f2937] transition hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
-            </ScrollArea>
+            ) : (
+              <ScrollArea className="mt-6 max-h-[40vh] pr-4">
+                <div className="whitespace-pre-wrap text-[#2d3436] leading-relaxed font-medium text-lg">
+                  {selectedSection?.content}
+                </div>
+              </ScrollArea>
+            )}
           </div>
         </DialogContent>
       </Dialog>

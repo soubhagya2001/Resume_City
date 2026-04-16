@@ -769,13 +769,13 @@ export function SeatedPerson({
   color?: string;
 }) {
   const ref = useRef<THREE.Group>(null!);
-  const headRef = useRef<THREE.Mesh>(null!);
+  const headRef = useRef<THREE.Group>(null!);
   const phase = useMemo(() => (position[0] * 0.21 + position[2] * 0.13) % (Math.PI * 2), [position]);
 
   useFrame((state) => {
     if (!ref.current) return;
     const t = state.clock.elapsedTime;
-    ref.current.position.y = position[1] + Math.sin(t * 1.25 + phase) * 0.01;
+    ref.current.position.y = position[1] + 0.01 + Math.sin(t * 1.25 + phase) * 0.005;
 
     if (headRef.current) {
       headRef.current.rotation.y = Math.sin(t * 0.9 + phase) * 0.2;
@@ -785,48 +785,107 @@ export function SeatedPerson({
 
   return (
     <group ref={ref} position={position} rotation={[0, rotation, 0]}>
-      <mesh position={[0, 0.62, -0.03]} castShadow>
+      <mesh position={[0, 0.76, -0.02]} castShadow>
         <boxGeometry args={[0.42, 0.56, 0.28]} />
         <meshStandardMaterial color={color} roughness={0.55} />
       </mesh>
 
-      <mesh ref={headRef} position={[0, 0.98, -0.03]} castShadow>
-        <boxGeometry args={[0.3, 0.32, 0.3]} />
-        <meshStandardMaterial color="#fbc4ab" roughness={0.45} />
+      <mesh position={[0, 0.56, -0.01]} castShadow>
+        <boxGeometry args={[0.32, 0.08, 0.24]} />
+        <meshStandardMaterial color="#1d4ed8" roughness={0.55} />
       </mesh>
 
-      <mesh position={[-0.1, 0.35, 0.14]} rotation={[-1.05, 0, 0]} castShadow>
+      <group ref={headRef} position={[0, 1.09, -0.05]}>
+        <mesh castShadow>
+          <sphereGeometry args={[0.16, 20, 20]} />
+          <meshStandardMaterial color="#fbc4ab" roughness={0.45} />
+        </mesh>
+
+        <mesh position={[0, 0.1, -0.02]} castShadow>
+          <sphereGeometry args={[0.17, 20, 20]} />
+          <meshStandardMaterial color="#1f2937" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, -0.03, -0.16]} castShadow>
+          <sphereGeometry args={[0.08, 16, 16]} />
+          <meshStandardMaterial color="#111827" roughness={0.8} />
+        </mesh>
+
+        <mesh position={[-0.055, 0.02, 0.12]}>
+          <sphereGeometry args={[0.024, 12, 12]} />
+          <meshStandardMaterial color="#f8fafc" />
+        </mesh>
+        <mesh position={[0.055, 0.02, 0.12]}>
+          <sphereGeometry args={[0.024, 12, 12]} />
+          <meshStandardMaterial color="#f8fafc" />
+        </mesh>
+        <mesh position={[-0.056, 0.018, 0.142]}>
+          <sphereGeometry args={[0.011, 10, 10]} />
+          <meshStandardMaterial color="#0f172a" />
+        </mesh>
+        <mesh position={[0.056, 0.018, 0.142]}>
+          <sphereGeometry args={[0.011, 10, 10]} />
+          <meshStandardMaterial color="#0f172a" />
+        </mesh>
+
+        <mesh position={[-0.055, 0.07, 0.127]}>
+          <boxGeometry args={[0.05, 0.011, 0.01]} />
+          <meshStandardMaterial color="#374151" roughness={0.8} />
+        </mesh>
+        <mesh position={[0.055, 0.07, 0.127]}>
+          <boxGeometry args={[0.05, 0.011, 0.01]} />
+          <meshStandardMaterial color="#374151" roughness={0.8} />
+        </mesh>
+
+        <mesh position={[0, -0.005, 0.145]}>
+          <sphereGeometry args={[0.015, 10, 10]} />
+          <meshStandardMaterial color="#f7a98f" roughness={0.6} />
+        </mesh>
+        <mesh position={[-0.075, -0.035, 0.13]}>
+          <sphereGeometry args={[0.018, 10, 10]} />
+          <meshStandardMaterial color="#fda4af" transparent opacity={0.5} roughness={0.7} />
+        </mesh>
+        <mesh position={[0.075, -0.035, 0.13]}>
+          <sphereGeometry args={[0.018, 10, 10]} />
+          <meshStandardMaterial color="#fda4af" transparent opacity={0.5} roughness={0.7} />
+        </mesh>
+        <mesh position={[0, -0.07, 0.138]}>
+          <boxGeometry args={[0.07, 0.012, 0.01]} />
+          <meshStandardMaterial color="#ef4444" roughness={0.5} />
+        </mesh>
+      </group>
+
+      <mesh position={[-0.1, 0.46, 0.12]} rotation={[-1.02, 0, 0]} castShadow>
         <boxGeometry args={[0.16, 0.34, 0.16]} />
         <meshStandardMaterial color="#1f2937" roughness={0.8} />
       </mesh>
-      <mesh position={[0.1, 0.35, 0.14]} rotation={[-1.05, 0, 0]} castShadow>
+      <mesh position={[0.1, 0.46, 0.12]} rotation={[-1.02, 0, 0]} castShadow>
         <boxGeometry args={[0.16, 0.34, 0.16]} />
         <meshStandardMaterial color="#1f2937" roughness={0.8} />
       </mesh>
 
-      <mesh position={[-0.1, 0.13, 0.29]} castShadow>
+      <mesh position={[-0.1, 0.21, 0.28]} castShadow>
         <boxGeometry args={[0.12, 0.24, 0.12]} />
         <meshStandardMaterial color="#1f2937" roughness={0.85} />
       </mesh>
-      <mesh position={[0.1, 0.13, 0.29]} castShadow>
+      <mesh position={[0.1, 0.21, 0.28]} castShadow>
         <boxGeometry args={[0.12, 0.24, 0.12]} />
         <meshStandardMaterial color="#1f2937" roughness={0.85} />
       </mesh>
 
-      <mesh position={[-0.1, 0.02, 0.33]} castShadow>
+      <mesh position={[-0.1, 0.03, 0.35]} castShadow>
         <boxGeometry args={[0.15, 0.05, 0.2]} />
         <meshStandardMaterial color="#0f172a" />
       </mesh>
-      <mesh position={[0.1, 0.02, 0.33]} castShadow>
+      <mesh position={[0.1, 0.03, 0.35]} castShadow>
         <boxGeometry args={[0.15, 0.05, 0.2]} />
         <meshStandardMaterial color="#0f172a" />
       </mesh>
 
-      <mesh position={[-0.24, 0.58, 0.03]} rotation={[0, 0, -0.45]} castShadow>
+      <mesh position={[-0.25, 0.64, 0.08]} rotation={[-0.45, 0, -0.52]} castShadow>
         <boxGeometry args={[0.12, 0.36, 0.12]} />
         <meshStandardMaterial color={color} roughness={0.55} />
       </mesh>
-      <mesh position={[0.24, 0.58, 0.03]} rotation={[0, 0, 0.45]} castShadow>
+      <mesh position={[0.25, 0.66, 0.02]} rotation={[0.05, 0, 0.45]} castShadow>
         <boxGeometry args={[0.12, 0.36, 0.12]} />
         <meshStandardMaterial color={color} roughness={0.55} />
       </mesh>
