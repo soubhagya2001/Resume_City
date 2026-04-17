@@ -77,6 +77,10 @@ function variantForProject(project: GithubProjectInfo, language: string) {
   return stableHash(`${project.id}-${project.name}-${language}`) % 3;
 }
 
+function yawTowardsTarget(fromX: number, fromZ: number, targetX: number, targetZ: number) {
+  return Math.atan2(targetX - fromX, targetZ - fromZ);
+}
+
 export function FarmBoundary({ size = 120 }: { size?: number }) {
   const half = size / 2;
   const postCount = Math.max(20, Math.floor(size / 4));
@@ -504,8 +508,8 @@ export function AnimalHut({
         <meshStandardMaterial map={textures.wood} color={color} roughness={0.8} />
       </mesh>
 
-      <mesh position={[0, 3.02, 0]} castShadow>
-        <coneGeometry args={[2.45, 1.8, 4]} />
+      <mesh position={[0, 2.88, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
+        <coneGeometry args={[2.4, 1.55, 4]} />
         <meshStandardMaterial map={textures.roof} color="#7c2d12" roughness={0.82} />
       </mesh>
 
@@ -526,12 +530,12 @@ export function AnimalHut({
         </mesh>
       ))}
 
-      <mesh position={[0, 3.08, 0]}>
-        <boxGeometry args={[2.8, 0.28, 0.28]} />
+      <mesh position={[0, 3.67, 0]} rotation={[0, Math.PI / 4, 0]}>
+        <boxGeometry args={[2.95, 0.22, 0.22]} />
         <meshStandardMaterial color="#78350f" roughness={0.76} />
       </mesh>
 
-      <Text position={[0, 3.45, 0]} fontSize={0.24} color="#f8fafc" anchorX="center" anchorY="middle" outlineWidth={0.02} outlineColor="#111827">
+      <Text position={[0, 4.02, 0]} fontSize={0.24} color="#f8fafc" anchorX="center" anchorY="middle" outlineWidth={0.02} outlineColor="#111827">
         {label}
       </Text>
     </group>
@@ -774,18 +778,108 @@ function ProjectPlant({
   );
 }
 
+function FarmFieldBillboard({
+  position,
+  rotationY,
+  language,
+  projectBoardText,
+}: {
+  position: [number, number, number];
+  rotationY: number;
+  language: string;
+  projectBoardText: string;
+}) {
+  const plankCount = 5;
+  const boardWidth = 3.4;
+  const boardHeight = 2.15;
+
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      <mesh position={[0, -0.72, 0]} castShadow>
+        <cylinderGeometry args={[0.15, 0.18, 1.52, 12]} />
+        <meshStandardMaterial color="#bc7a46" roughness={0.75} />
+      </mesh>
+
+      <mesh position={[0, -1.46, 0]} castShadow>
+        <boxGeometry args={[0.68, 0.1, 0.2]} />
+        <meshStandardMaterial color="#8b5a2b" roughness={0.78} />
+      </mesh>
+
+      <mesh position={[0, boardHeight / 2 + 0.22, 0]} castShadow>
+        <cylinderGeometry args={[0.09, 0.09, 0.42, 10]} />
+        <meshStandardMaterial color="#d3a273" roughness={0.68} />
+      </mesh>
+
+      <mesh position={[0, 0.02, 0]} castShadow>
+        <boxGeometry args={[boardWidth, boardHeight, 0.14]} />
+        <meshStandardMaterial color="#deb58c" roughness={0.72} />
+      </mesh>
+
+      {Array.from({ length: plankCount - 1 }).map((_, index) => {
+        const y = 0.02 - boardHeight / 2 + ((index + 1) * boardHeight) / plankCount;
+
+        return (
+          <group key={`board-seam-${index}`}>
+            <mesh position={[0, y, 0.075]}>
+              <boxGeometry args={[boardWidth - 0.14, 0.02, 0.01]} />
+              <meshStandardMaterial color="#a66b3d" roughness={0.84} />
+            </mesh>
+            <mesh position={[0, y, -0.075]}>
+              <boxGeometry args={[boardWidth - 0.14, 0.02, 0.01]} />
+              <meshStandardMaterial color="#a66b3d" roughness={0.84} />
+            </mesh>
+          </group>
+        );
+      })}
+
+      <mesh position={[0, -0.05, 0.08]}>
+        <planeGeometry args={[boardWidth - 0.5, boardHeight - 0.55]} />
+        <meshStandardMaterial color="#f8efe1" roughness={0.94} />
+      </mesh>
+
+      {[
+        [-boardWidth * 0.34, boardHeight * 0.34],
+        [boardWidth * 0.29, -boardHeight * 0.28],
+      ].map(([x, y], index) => (
+        <mesh key={`board-bolt-${index}`} position={[x, y + 0.02, 0.09]} castShadow>
+          <sphereGeometry args={[0.04, 10, 10]} />
+          <meshStandardMaterial color="#9a5f33" roughness={0.45} metalness={0.22} />
+        </mesh>
+      ))}
+
+      <Text position={[0, 0.62, 0.1]} fontSize={0.2} color="#1f2937" anchorX="center" anchorY="middle" maxWidth={2.8}>
+        {`${language.toUpperCase()} PROJECTS`}
+      </Text>
+      <Text
+        position={[0, -0.18, 0.1]}
+        fontSize={0.11}
+        color="#334155"
+        anchorX="center"
+        anchorY="middle"
+        maxWidth={2.66}
+        lineHeight={1.2}
+        textAlign="left"
+      >
+        {projectBoardText}
+      </Text>
+    </group>
+  );
+}
+
 export function LanguageField({
   position,
   language,
   projects,
   minCommit,
   maxCommit,
+  farmHousePosition,
 }: {
   position: [number, number, number];
   language: string;
   projects: GithubProjectInfo[];
   minCommit: number;
   maxCommit: number;
+  farmHousePosition: [number, number, number];
 }) {
   const textures = useFarmTextures();
 
@@ -794,6 +888,8 @@ export function LanguageField({
   const cols = Math.ceil((projects.length || 1) / rows);
   const innerSpan = fieldSize - 3.4;
   const furrowCount = 7;
+  const boardOffsetX = fieldSize * 0.35;
+  const boardOffsetZ = -fieldSize * 0.36;
   const projectBoardText = useMemo(() => {
     const limit = 5;
     const lines = projects.slice(0, limit).map((project, index) => {
@@ -807,6 +903,13 @@ export function LanguageField({
 
     return lines.join('\n');
   }, [projects]);
+
+  const billboardRotation = useMemo(() => {
+    const boardWorldX = position[0] + boardOffsetX;
+    const boardWorldZ = position[2] + boardOffsetZ;
+
+    return yawTowardsTarget(boardWorldX, boardWorldZ, farmHousePosition[0], farmHousePosition[2]);
+  }, [position, boardOffsetX, boardOffsetZ, farmHousePosition]);
 
   return (
     <group position={position}>
@@ -852,31 +955,12 @@ export function LanguageField({
         {`${projects.length} project${projects.length === 1 ? '' : 's'}`}
       </Text>
 
-      <group position={[fieldSize * 0.35, 1.1, -fieldSize * 0.36]} rotation={[0, -Math.PI / 4, 0]}>
-        <mesh castShadow>
-          <boxGeometry args={[4.2, 2.2, 0.16]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.58} />
-        </mesh>
-        <mesh position={[0, 0, 0.09]}>
-          <planeGeometry args={[3.95, 1.95]} />
-          <meshStandardMaterial color="#f8fafc" roughness={0.92} />
-        </mesh>
-        <Text position={[0, 0.74, 0.12]} fontSize={0.2} color="#0f172a" anchorX="center" anchorY="middle" maxWidth={3.7}>
-          {`${language.toUpperCase()} PROJECTS`}
-        </Text>
-        <Text
-          position={[0, -0.16, 0.12]}
-          fontSize={0.12}
-          color="#1e293b"
-          anchorX="center"
-          anchorY="middle"
-          maxWidth={3.5}
-          lineHeight={1.22}
-          textAlign="left"
-        >
-          {projectBoardText}
-        </Text>
-      </group>
+      <FarmFieldBillboard
+        position={[boardOffsetX, 1.18, boardOffsetZ]}
+        rotationY={billboardRotation}
+        language={language}
+        projectBoardText={projectBoardText}
+      />
 
       {projects.map((project, index) => {
         const row = Math.floor(index / cols);

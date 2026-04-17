@@ -24,6 +24,8 @@ const RIDE_DISTANCE = 6;
 export default function App() {
   const [selectedSection, setSelectedSection] = useState<ResumeSection | null>(null);
   const [worldMode, setWorldMode] = useState<WorldMode>('city');
+  const [isWorldTransitioning, setIsWorldTransitioning] = useState(false);
+  const [worldTransitionTarget, setWorldTransitionTarget] = useState<WorldMode | null>(null);
   const [educationSlideIndex, setEducationSlideIndex] = useState(0);
   const [educationSlideDirection, setEducationSlideDirection] = useState<1 | -1>(1);
   const [showInstructions, setShowInstructions] = useState(false);
@@ -33,6 +35,8 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
   const settingsPanelRef = useRef<HTMLDivElement | null>(null);
+  const worldSwitchStartTimerRef = useRef<number | null>(null);
+  const worldSwitchEndTimerRef = useRef<number | null>(null);
   
   const [progress, setProgress] = useState(0);
   
@@ -76,10 +80,28 @@ export default function App() {
     return () => window.removeEventListener('mousedown', handleOutsideClick);
   }, [showSettings]);
 
+  const clearWorldTransitionTimers = () => {
+    if (worldSwitchStartTimerRef.current !== null) {
+      window.clearTimeout(worldSwitchStartTimerRef.current);
+      worldSwitchStartTimerRef.current = null;
+    }
+
+    if (worldSwitchEndTimerRef.current !== null) {
+      window.clearTimeout(worldSwitchEndTimerRef.current);
+      worldSwitchEndTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearWorldTransitionTimers();
+    };
+  }, []);
+
   const controlMode = useGameStore((state) => state.controlMode);
   const nearestVehicleDistance = useGameStore((state) => state.nearestVehicleDistance);
   const nearestVehicleType = useGameStore((state) => state.nearestVehicleType);
-  const isNearVehicle = worldMode === 'city' && nearestVehicleDistance < RIDE_DISTANCE;
+  const isNearVehicle = worldMode === 'city' && !isWorldTransitioning && nearestVehicleDistance < RIDE_DISTANCE;
 
   useEffect(() => {
     if (worldMode === 'city') return;
@@ -93,6 +115,8 @@ export default function App() {
   // Cycle camera modes and handle vehicle interaction
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isWorldTransitioning) return;
+
       if (e.key.toLowerCase() === 'v') {
         setCameraMode((prev) => {
           if (prev === 'firstPerson') return 'thirdPerson';
@@ -138,7 +162,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [worldMode]);
+  }, [worldMode, isWorldTransitioning]);
 
   // Human-friendly vehicle name
   const vehicleLabel = nearestVehicleType
@@ -155,14 +179,35 @@ export default function App() {
     setEducationSlideIndex((prev) => (prev + direction + educationItems.length) % educationItems.length);
   };
 
+  const startWorldTransition = (targetMode: WorldMode) => {
+    if (targetMode === worldMode) return;
+
+    clearWorldTransitionTimers();
+    setIsWorldTransitioning(true);
+    setWorldTransitionTarget(targetMode);
+
+    worldSwitchStartTimerRef.current = window.setTimeout(() => {
+      setWorldMode(targetMode);
+      worldSwitchStartTimerRef.current = null;
+
+      worldSwitchEndTimerRef.current = window.setTimeout(() => {
+        setIsWorldTransitioning(false);
+        setWorldTransitionTarget(null);
+        worldSwitchEndTimerRef.current = null;
+      }, 950);
+    }, 120);
+  };
+
   const handleEnterProjectFarm = () => {
     setSelectedSection(null);
     setShowSettings(false);
-    setWorldMode('project-farm');
+    startWorldTransition('project-farm');
   };
 
   const handleReturnToCity = () => {
-    setWorldMode('city');
+    setSelectedSection(null);
+    setShowSettings(false);
+    startWorldTransition('city');
   };
 
   const handleSelectSection = (section: ResumeSection) => {
@@ -312,6 +357,32 @@ export default function App() {
               <p className="text-[#636e72] font-medium font-mono border bg-gray-50 px-3 py-1 rounded">
                 [{Math.round(progress)}%] Loading Assets
               </p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {isWorldTransitioning && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 z-40 flex items-center justify-center bg-[#0f172a]/62 backdrop-blur-sm"
+          >
+            <div className="rounded-3xl border border-white/30 bg-[#0b1220]/90 px-8 py-7 text-center shadow-2xl">
+              <p className="text-xs font-black uppercase tracking-[0.2em] text-[#7dd3fc]">
+                {worldTransitionTarget === 'project-farm' ? 'Traveling to Project Farm' : 'Returning to City'}
+              </p>
+              <p className="mt-2 text-sm font-semibold text-[#e2e8f0]">Preparing the next land...</p>
+
+              <div className="mt-4 h-2.5 w-64 overflow-hidden rounded-full bg-white/20">
+                <motion.div
+                  className="h-full w-24 rounded-full bg-[#67e8f9]"
+                  animate={{ x: ['-35%', '240%'] }}
+                  transition={{ duration: 0.95, repeat: Infinity, ease: 'easeInOut' }}
+                />
+              </div>
             </div>
           </motion.div>
         )}

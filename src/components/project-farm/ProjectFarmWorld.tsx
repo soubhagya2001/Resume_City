@@ -10,6 +10,7 @@ import type { GithubProjectInfo, LanguageFieldData } from './types';
 const FIELD_SPACING = 19;
 const FIELD_SIZE = 13.6;
 const WATER_SOURCE: [number, number, number] = [-28, 0.02, -8];
+const FARMHOUSE_POSITION: [number, number, number] = [0, 0, -14];
 
 function buildFallbackProjects(): GithubProjectInfo[] {
   return resumeProfile.projects.map((project, index) => ({
@@ -177,7 +178,7 @@ export function ProjectFarmWorld({
         <meshStandardMaterial map={grassTexture} color="#9fd77a" roughness={0.96} />
       </mesh>
 
-      <FarmHouseGate position={[0, 0, -14]} onReturn={onReturnToCity} />
+      <FarmHouseGate position={FARMHOUSE_POSITION} onReturn={onReturnToCity} />
       <FarmBoundary size={boundarySize} />
 
       {[
@@ -214,6 +215,7 @@ export function ProjectFarmWorld({
           projects={field.projects}
           minCommit={minCommit}
           maxCommit={maxCommit}
+          farmHousePosition={FARMHOUSE_POSITION}
         />
       ))}
 

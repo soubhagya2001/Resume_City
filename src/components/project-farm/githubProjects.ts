@@ -18,38 +18,11 @@ interface GithubProjectsCacheFile {
   projects: GithubProjectInfo[];
 }
 
-interface OpfsFileWriter {
-  write: (data: string) => Promise<void>;
-  close: () => Promise<void>;
-}
-
-interface OpfsFileHandle {
-  getFile: () => Promise<File>;
-  createWritable: () => Promise<OpfsFileWriter>;
-}
-
-interface OpfsRootDirectory {
-  getFileHandle: (name: string, options?: { create?: boolean }) => Promise<OpfsFileHandle>;
-}
-
-type StorageManagerWithDirectory = StorageManager & {
-  getDirectory?: () => Promise<OpfsRootDirectory>;
-};
-
 const GITHUB_API_BASE = 'https://api.github.com';
 const GITHUB_ACCEPT = 'application/vnd.github+json';
 const GITHUB_TOKEN = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_GITHUB_TOKEN;
-const JSON_CACHE_PREFIX = 'github-projects';
-const LOCAL_CACHE_PREFIX = 'project-farm-cache';
-
-function cacheFileNameForUsername(username: string) {
-  const safeUsername = username.trim().toLowerCase().replace(/[^a-z0-9_-]+/gi, '-');
-  return `${JSON_CACHE_PREFIX}-${safeUsername || 'user'}.json`;
-}
-
-function localStorageKey(fileName: string) {
-  return `${LOCAL_CACHE_PREFIX}:${fileName}`;
-}
+const GITHUB_FILE_CACHE_ENDPOINT = '/api/github-projects-cache';
+const GITHUB_FILE_CACHE_URL = new URL('./githubData.json', import.meta.url);
 
 function isValidProjectEntry(value: unknown): value is GithubProjectInfo {
   if (!value || typeof value !== 'object') return false;
@@ -69,97 +42,78 @@ function isValidProjectEntry(value: unknown): value is GithubProjectInfo {
   );
 }
 
-async function getOpfsRootDirectory() {
-  if (typeof navigator === 'undefined') return null;
-
-  const storage = navigator.storage as StorageManagerWithDirectory | undefined;
-  if (!storage?.getDirectory) return null;
-
+function parseCachedProjects(payload: unknown, username: string) {
   try {
-    return await storage.getDirectory();
-  } catch {
-    return null;
-  }
-}
-
-async function readCacheFileText(fileName: string) {
-  const opfsRoot = await getOpfsRootDirectory();
-  if (opfsRoot) {
-    try {
-      const fileHandle = await opfsRoot.getFileHandle(fileName);
-      const file = await fileHandle.getFile();
-      const text = await file.text();
-      if (text.trim().length > 0) return text;
-    } catch {
-      // Fall through to localStorage fallback.
-    }
-  }
-
-  if (typeof window !== 'undefined') {
-    try {
-      const cached = window.localStorage.getItem(localStorageKey(fileName));
-      if (cached && cached.trim().length > 0) return cached;
-    } catch {
-      // No-op if storage is unavailable.
-    }
-  }
-
-  return null;
-}
-
-async function writeCacheFileText(fileName: string, text: string) {
-  const opfsRoot = await getOpfsRootDirectory();
-  if (opfsRoot) {
-    try {
-      const fileHandle = await opfsRoot.getFileHandle(fileName, { create: true });
-      const writable = await fileHandle.createWritable();
-      await writable.write(text);
-      await writable.close();
-    } catch {
-      // Continue to localStorage fallback.
-    }
-  }
-
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(localStorageKey(fileName), text);
-    } catch {
-      // No-op if storage is unavailable.
-    }
-  }
-}
-
-function parseCachedProjects(payload: string, username: string) {
-  try {
-    const parsed = JSON.parse(payload) as Partial<GithubProjectsCacheFile>;
+    const parsed = payload as Partial<GithubProjectsCacheFile>;
     if (!parsed || typeof parsed !== 'object') return null;
-    if (parsed.username && parsed.username.toLowerCase() !== username.toLowerCase()) return null;
-    if (!Array.isArray(parsed.projects) || parsed.projects.length === 0) return null;
+
+    const cacheUsername = typeof parsed.username === 'string' ? parsed.username.trim() : '';
+    const cacheTimestamp = typeof parsed.cachedAt === 'string' ? parsed.cachedAt.trim() : '';
+    if (cacheUsername && cacheUsername.toLowerCase() !== username.toLowerCase()) return null;
+
+    if (!Array.isArray(parsed.projects)) return null;
+
+    // Empty file payload means no data yet, so caller should fetch from API.
+    if (parsed.projects.length === 0) {
+      const hasCompletedFetchMetadata = cacheUsername.length > 0 && cacheTimestamp.length > 0;
+      return hasCompletedFetchMetadata ? [] : null;
+    }
 
     const validProjects = parsed.projects.filter(isValidProjectEntry);
-    return validProjects.length > 0 ? validProjects : null;
+    if (validProjects.length !== parsed.projects.length) return null;
+    return validProjects;
   } catch {
     return null;
   }
 }
 
 async function readCachedProjects(username: string) {
-  const fileName = cacheFileNameForUsername(username);
-  const payload = await readCacheFileText(fileName);
-  if (!payload) return null;
+  try {
+    const endpointResponse = await fetch(
+      `${GITHUB_FILE_CACHE_ENDPOINT}?username=${encodeURIComponent(username)}`,
+      { cache: 'no-store' },
+    );
 
-  return parseCachedProjects(payload, username);
+    if (endpointResponse.ok) {
+      const endpointPayload = (await endpointResponse.json()) as unknown;
+      const endpointProjects = parseCachedProjects(endpointPayload, username);
+      if (endpointProjects !== null) return endpointProjects;
+    }
+  } catch {
+    // Fall through to static file read if endpoint is unavailable.
+  }
+
+  try {
+    const fileResponse = await fetch(GITHUB_FILE_CACHE_URL, { cache: 'no-store' });
+    if (!fileResponse.ok) return null;
+
+    const fileText = await fileResponse.text();
+    if (fileText.trim().length === 0) return null;
+
+    return parseCachedProjects(JSON.parse(fileText) as unknown, username);
+  } catch {
+    return null;
+  }
 }
 
 async function writeCachedProjects(username: string, projects: GithubProjectInfo[]) {
-  const fileName = cacheFileNameForUsername(username);
   const payload: GithubProjectsCacheFile = {
     username,
     cachedAt: new Date().toISOString(),
     projects,
   };
 
-  await writeCacheFileText(fileName, JSON.stringify(payload, null, 2));
+  try {
+    await fetch(GITHUB_FILE_CACHE_ENDPOINT, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // No-op if file cache endpoint is unavailable.
+  }
 }
 
 function buildGithubHeaders(useToken = true) {
@@ -271,7 +225,7 @@ async function fetchCommitCount(username: string, repo: string, branch: string) 
 
 export async function fetchGithubProjects(username: string): Promise<GithubProjectInfo[]> {
   const cachedProjects = await readCachedProjects(username);
-  if (cachedProjects) {
+  if (cachedProjects !== null) {
     return cachedProjects;
   }
 
