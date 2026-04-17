@@ -11,6 +11,16 @@ const FIELD_SPACING = 19;
 const FIELD_SIZE = 13.6;
 const WATER_SOURCE: [number, number, number] = [-28, 0.02, -8];
 const FARMHOUSE_POSITION: [number, number, number] = [0, 0, -14];
+const ANIMAL_HUTS = [
+  { position: [46, 0, -16] as [number, number, number], label: 'HEN HOUSE', color: '#fde68a' },
+  { position: [54, 0, -16] as [number, number, number], label: 'PIG HOUSE', color: '#f9a8d4' },
+  { position: [63, 0, -16] as [number, number, number], label: 'COW BARN', color: '#bfdbfe' },
+];
+const ANIMAL_HOUSE_AVOID_ZONES = ANIMAL_HUTS.map((hut) => ({
+  x: hut.position[0],
+  z: hut.position[2],
+  radius: 2.55,
+}));
 
 function buildFallbackProjects(): GithubProjectInfo[] {
   return resumeProfile.projects.map((project, index) => ({
@@ -223,16 +233,25 @@ export function ProjectFarmWorld({
 
       <WaterFacility position={WATER_SOURCE} />
 
-      <AnimalHut position={[46, 0, -16]} label="HEN HOUSE" color="#fde68a" />
-      <AnimalHut position={[54, 0, -6]} label="PIG HOUSE" color="#f9a8d4" />
-      <AnimalHut position={[46, 0, 7]} label="COW BARN" color="#bfdbfe" />
+      {ANIMAL_HUTS.map((hut) => (
+        <AnimalHut key={`hut-${hut.label}`} position={hut.position} label={hut.label} color={hut.color} />
+      ))}
 
-      <FarmAnimal type="hen" position={[49, 0, -16]} roamRadius={1.8} />
-      <FarmAnimal type="hen" position={[45, 0, -20]} roamRadius={1.5} />
-      <FarmAnimal type="pig" position={[57, 0, -6]} roamRadius={1.8} />
-      <FarmAnimal type="pig" position={[52, 0, -2]} roamRadius={1.4} />
-      <FarmAnimal type="cow" position={[49, 0, 8]} roamRadius={1.9} />
-      <FarmAnimal type="cow" position={[44, 0, 11]} roamRadius={1.5} />
+      {ANIMAL_HUTS.map((hut, index) => (
+        <RigidBody key={`hut-collider-${index}`} type="fixed" colliders="cuboid" position={[hut.position[0], 1.16, hut.position[2]]}>
+          <mesh visible={false}>
+            <boxGeometry args={[4.35, 2.35, 3.55]} />
+            <meshBasicMaterial transparent opacity={0} />
+          </mesh>
+        </RigidBody>
+      ))}
+
+      <FarmAnimal type="hen" position={[49, 0, -16]} roamRadius={1.8} avoidZones={ANIMAL_HOUSE_AVOID_ZONES} />
+      <FarmAnimal type="hen" position={[45, 0, -20]} roamRadius={1.5} avoidZones={ANIMAL_HOUSE_AVOID_ZONES} />
+      <FarmAnimal type="pig" position={[57, 0, -6]} roamRadius={1.8} avoidZones={ANIMAL_HOUSE_AVOID_ZONES} />
+      <FarmAnimal type="pig" position={[52, 0, -2]} roamRadius={1.4} avoidZones={ANIMAL_HOUSE_AVOID_ZONES} />
+      <FarmAnimal type="cow" position={[49, 0, 8]} roamRadius={1.9} avoidZones={ANIMAL_HOUSE_AVOID_ZONES} />
+      <FarmAnimal type="cow" position={[44, 0, 11]} roamRadius={1.5} avoidZones={ANIMAL_HOUSE_AVOID_ZONES} />
 
       <Text
         position={[0, 7.2, -6.4]}

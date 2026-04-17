@@ -73,6 +73,10 @@ function stableHash(seed: string) {
   return hash;
 }
 
+function hashRatio(seed: string) {
+  return stableHash(seed) / 4294967295;
+}
+
 function variantForProject(project: GithubProjectInfo, language: string) {
   return stableHash(`${project.id}-${project.name}-${language}`) % 3;
 }
@@ -503,26 +507,31 @@ export function AnimalHut({
 
   return (
     <group position={position}>
+      {/* Main Body */}
       <mesh position={[0, 1.05, 0]} castShadow receiveShadow>
         <boxGeometry args={[3.8, 2.1, 3.1]} />
         <meshStandardMaterial map={textures.wood} color={color} roughness={0.8} />
       </mesh>
 
+      {/* Roof */}
       <mesh position={[0, 2.88, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
         <coneGeometry args={[2.4, 1.55, 4]} />
         <meshStandardMaterial map={textures.roof} color="#7c2d12" roughness={0.82} />
       </mesh>
 
+      {/* Roof Trim/Base */}
       <mesh position={[0, 2.11, 0]}>
         <boxGeometry args={[3.85, 0.08, 3.15]} />
         <meshStandardMaterial color="#78350f" roughness={0.88} />
       </mesh>
 
+      {/* Doorway */}
       <mesh position={[0, 0.82, 1.58]}>
         <boxGeometry args={[1.35, 1.45, 0.08]} />
         <meshStandardMaterial color="#111827" roughness={0.9} />
       </mesh>
 
+      {/* Windows */}
       {[-1.35, 1.35].map((x, index) => (
         <mesh key={`hut-window-${index}`} position={[x, 1.15, 1.59]}>
           <boxGeometry args={[0.55, 0.55, 0.08]} />
@@ -530,28 +539,35 @@ export function AnimalHut({
         </mesh>
       ))}
 
-      <mesh position={[0, 2.02, 1.62]}>
-        <boxGeometry args={[2.1, 0.44, 0.06]} />
-        <meshStandardMaterial color="#f8fafc" roughness={0.84} />
-      </mesh>
+      {/* --- SIGN ASSEMBLY --- */}
+      {/* Lowered Y from 2.02 to 1.85 to avoid roof collision */}
+      <group position={[0, 1.85, 0]}>
+        {/* Outer Sign Plate */}
+        <mesh position={[0, 0, 1.62]}>
+          <boxGeometry args={[2.1, 0.44, 0.06]} />
+          <meshStandardMaterial color="#f8fafc" roughness={0.84} />
+        </mesh>
 
-      <mesh position={[0, 2.02, 1.655]}>
-        <boxGeometry args={[2.02, 0.36, 0.02]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.9} />
-      </mesh>
+        {/* Inner Sign Plate */}
+        <mesh position={[0, 0, 1.655]}>
+          <boxGeometry args={[2.02, 0.36, 0.02]} />
+          <meshStandardMaterial color="#e2e8f0" roughness={0.9} />
+        </mesh>
 
-      <Text
-        position={[0, 2.02, 1.68]}
-        fontSize={0.19}
-        color="#0f172a"
-        anchorX="center"
-        anchorY="middle"
-        outlineWidth={0.012}
-        outlineColor="#f8fafc"
-        maxWidth={1.86}
-      >
-        {label}
-      </Text>
+        {/* Label Text */}
+        <Text
+          position={[0, 0, 1.68]}
+          fontSize={0.19}
+          color="#0f172a"
+          anchorX="center"
+          anchorY="middle"
+          outlineWidth={0.012}
+          outlineColor="#f8fafc"
+          maxWidth={1.86}
+        >
+          {label}
+        </Text>
+      </group>
     </group>
   );
 }
@@ -560,10 +576,12 @@ export function FarmAnimal({
   type,
   position,
   roamRadius = 1.3,
+  avoidZones = [],
 }: {
   type: 'hen' | 'pig' | 'cow';
   position: [number, number, number];
   roamRadius?: number;
+  avoidZones?: { x: number; z: number; radius: number }[];
 }) {
   const groupRef = useRef<THREE.Group>(null!);
   const legRefs = useRef<THREE.Group[]>([]);
@@ -597,8 +615,25 @@ export function FarmAnimal({
     const sway = Math.sin(t * 1.3) * 0.08;
     const bob = Math.abs(Math.sin(t * 2.7)) * (type === 'hen' ? 0.03 : 0.04);
 
-    groupRef.current.position.x = position[0] + Math.sin(t) * roamRadius;
-    groupRef.current.position.z = position[2] + Math.cos(t * 0.7) * roamRadius * 0.8;
+    let nextX = position[0] + Math.sin(t) * roamRadius;
+    let nextZ = position[2] + Math.cos(t * 0.7) * roamRadius * 0.8;
+
+    const animalPadding = type === 'cow' ? 0.48 : type === 'pig' ? 0.36 : 0.26;
+    avoidZones.forEach((zone) => {
+      const dx = nextX - zone.x;
+      const dz = nextZ - zone.z;
+      const distance = Math.hypot(dx, dz) || 0.0001;
+      const minDistance = zone.radius + animalPadding;
+
+      if (distance >= minDistance) return;
+
+      const pushRatio = minDistance / distance;
+      nextX = zone.x + dx * pushRatio;
+      nextZ = zone.z + dz * pushRatio;
+    });
+
+    groupRef.current.position.x = nextX;
+    groupRef.current.position.z = nextZ;
     groupRef.current.position.y = position[1] + bob;
     groupRef.current.rotation.y = Math.sin(t * 0.95) * 0.35 + sway;
 
@@ -768,11 +803,13 @@ function BlossomCrown({
   color,
   bloomTexture,
   petals,
+  seed,
 }: {
   plantHeight: number;
   color: string;
   bloomTexture: THREE.Texture;
   petals: number;
+  seed: string;
 }) {
   return (
     <group position={[0, plantHeight + 0.32, 0]}>
@@ -783,13 +820,25 @@ function BlossomCrown({
 
       {Array.from({ length: petals }).map((_, index) => {
         const angle = (index / petals) * Math.PI * 2;
-        const x = Math.cos(angle) * 0.29;
-        const z = Math.sin(angle) * 0.29;
+        const radius = 0.27 + (hashRatio(`${seed}-blossom-radius-${index}`) - 0.5) * 0.08;
+        const x = Math.cos(angle) * radius;
+        const z = Math.sin(angle) * radius;
+        const y = (hashRatio(`${seed}-blossom-height-${index}`) - 0.5) * 0.05;
+        const yaw = angle + (hashRatio(`${seed}-blossom-yaw-${index}`) - 0.5) * 0.9;
+        const pitch = 0.12 + hashRatio(`${seed}-blossom-pitch-${index}`) * 0.52;
+        const roll = (hashRatio(`${seed}-blossom-roll-${index}`) - 0.5) * 0.6;
 
         return (
-          <mesh key={`petal-${index}`} position={[x, 0.02, z]} rotation={[-Math.PI / 2, 0, -angle]} castShadow>
+          <mesh key={`petal-${index}`} position={[x, y, z]} rotation={[pitch, yaw, roll]} castShadow>
             <planeGeometry args={[0.23, 0.23]} />
-            <meshStandardMaterial map={bloomTexture} color={color} transparent alphaTest={0.15} roughness={0.48} />
+            <meshStandardMaterial
+              map={bloomTexture}
+              color={color}
+              transparent
+              alphaTest={0.15}
+              roughness={0.48}
+              side={THREE.DoubleSide}
+            />
           </mesh>
         );
       })}
@@ -797,7 +846,7 @@ function BlossomCrown({
   );
 }
 
-function ConeCrown({ plantHeight, color }: { plantHeight: number; color: string }) {
+function ConeCrown({ plantHeight, color, seed }: { plantHeight: number; color: string; seed: string }) {
   const budOffsets: [number, number, number, number][] = [
     [0, 0.36, 0, 1],
     [0.18, 0.22, 0.12, 0.82],
@@ -815,11 +864,14 @@ function ConeCrown({ plantHeight, color }: { plantHeight: number; color: string 
 
           {Array.from({ length: 5 }).map((_, petalIndex) => {
             const angle = (petalIndex / 5) * Math.PI * 2;
+            const yaw = angle + (hashRatio(`${seed}-cone-yaw-${budIndex}-${petalIndex}`) - 0.5) * 0.62;
+            const pitch = 0.16 + hashRatio(`${seed}-cone-pitch-${budIndex}-${petalIndex}`) * 0.54;
+            const roll = (hashRatio(`${seed}-cone-roll-${budIndex}-${petalIndex}`) - 0.5) * 0.38;
             return (
               <mesh
                 key={`tulip-petal-${budIndex}-${petalIndex}`}
                 position={[Math.cos(angle) * 0.09 * scale, 0.02 * scale, Math.sin(angle) * 0.09 * scale]}
-                rotation={[0.2, angle, 0]}
+                rotation={[pitch, yaw, roll]}
                 castShadow
               >
                 <planeGeometry args={[0.14 * scale, 0.22 * scale]} />
@@ -838,11 +890,13 @@ function ClusterCrown({
   color,
   bloomTexture,
   petals,
+  seed,
 }: {
   plantHeight: number;
   color: string;
   bloomTexture: THREE.Texture;
   petals: number;
+  seed: string;
 }) {
   const offsets: [number, number, number, string][] = [
     [0, 0.42, 0, color],
@@ -863,15 +917,25 @@ function ClusterCrown({
 
           {Array.from({ length: 5 + ((petals + index) % 3) }).map((_, petalIndex, arr) => {
             const angle = (petalIndex / arr.length) * Math.PI * 2;
+            const yaw = angle + (hashRatio(`${seed}-cluster-yaw-${index}-${petalIndex}`) - 0.5) * 0.72;
+            const pitch = 0.14 + hashRatio(`${seed}-cluster-pitch-${index}-${petalIndex}`) * 0.48;
+            const roll = (hashRatio(`${seed}-cluster-roll-${index}-${petalIndex}`) - 0.5) * 0.58;
             return (
               <mesh
                 key={`meadow-petal-${index}-${petalIndex}`}
                 position={[Math.cos(angle) * 0.12, 0.01, Math.sin(angle) * 0.12]}
-                rotation={[-Math.PI / 2, 0, -angle]}
+                rotation={[pitch, yaw, roll]}
                 castShadow
               >
                 <planeGeometry args={[0.13, 0.13]} />
-                <meshStandardMaterial map={bloomTexture} color={bloomColor} transparent alphaTest={0.16} roughness={0.5} />
+                <meshStandardMaterial
+                  map={bloomTexture}
+                  color={bloomColor}
+                  transparent
+                  alphaTest={0.16}
+                  roughness={0.5}
+                  side={THREE.DoubleSide}
+                />
               </mesh>
             );
           })}
@@ -903,6 +967,7 @@ function ProjectPlant({
   const languageColor = colorForLanguage(language);
   const variant = variantForProject(project, language);
   const petals = 7 + (stableHash(project.name) % 6);
+  const flowerSeed = `${project.id}-${language}-${project.name}`;
 
   useFrame((state, delta) => {
     if (!groupRef.current) return;
@@ -952,9 +1017,19 @@ function ProjectPlant({
         </mesh>
       ))}
 
-      {variant === 0 ? <BlossomCrown plantHeight={plantHeight} color={languageColor} bloomTexture={textures.bloomSprite} petals={petals} /> : null}
-      {variant === 1 ? <ConeCrown plantHeight={plantHeight} color={languageColor} /> : null}
-      {variant === 2 ? <ClusterCrown plantHeight={plantHeight} color={languageColor} bloomTexture={textures.bloomSprite} petals={petals} /> : null}
+      {variant === 0 ? (
+        <BlossomCrown plantHeight={plantHeight} color={languageColor} bloomTexture={textures.bloomSprite} petals={petals} seed={flowerSeed} />
+      ) : null}
+      {variant === 1 ? <ConeCrown plantHeight={plantHeight} color={languageColor} seed={flowerSeed} /> : null}
+      {variant === 2 ? (
+        <ClusterCrown
+          plantHeight={plantHeight}
+          color={languageColor}
+          bloomTexture={textures.bloomSprite}
+          petals={petals}
+          seed={flowerSeed}
+        />
+      ) : null}
 
       {isHovered ? (
         <group position={[0, plantHeight + crownScale + 0.62, 0]}>
@@ -1101,6 +1176,12 @@ export function LanguageField({
   const furrowCount = 7;
   const boardOffsetX = fieldSize * 0.35;
   const boardOffsetZ = -fieldSize * 0.36;
+  const plantSpan = useMemo(() => {
+    if (projects.length <= 1) return 0;
+
+    const compactFactor = THREE.MathUtils.clamp(Math.sqrt(projects.length) / 3.2, 0.34, 1);
+    return innerSpan * compactFactor;
+  }, [projects.length, innerSpan]);
   const projectBoardText = useMemo(() => {
     const limit = 5;
     const lines = projects.slice(0, limit).map((project, index) => {
@@ -1162,8 +1243,8 @@ export function LanguageField({
       {projects.map((project, index) => {
         const row = Math.floor(index / cols);
         const col = index % cols;
-        const offsetX = cols <= 1 ? 0 : -innerSpan / 2 + (col * innerSpan) / (cols - 1);
-        const offsetZ = rows <= 1 ? 0 : -innerSpan / 2 + (row * innerSpan) / (rows - 1);
+        const offsetX = cols <= 1 ? 0 : -plantSpan / 2 + (col * plantSpan) / (cols - 1);
+        const offsetZ = rows <= 1 ? 0 : -plantSpan / 2 + (row * plantSpan) / (rows - 1);
 
         return (
           <ProjectPlant
