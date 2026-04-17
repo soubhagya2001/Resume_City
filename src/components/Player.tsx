@@ -7,6 +7,7 @@ import { useGameStore } from '../store';
 
 interface PlayerProps {
   cameraMode: 'firstPerson' | 'thirdPerson' | 'topDown';
+  worldMode: 'city' | 'project-farm';
 }
 
 const CITY_BOUNDARY = 56;
@@ -34,7 +35,7 @@ const _rayOrigin = new THREE.Vector3();
 const _targetPos = new THREE.Vector3();
 const _desiredVel = new THREE.Vector3();
 
-export function Player({ cameraMode }: PlayerProps) {
+export function Player({ cameraMode, worldMode }: PlayerProps) {
   const { camera, scene } = useThree();
   const [, getKeys] = useKeyboardControls();
 
@@ -150,36 +151,38 @@ export function Player({ cameraMode }: PlayerProps) {
     // Find nearest vehicle at a lower frequency (enough for UI prompts).
     nearestVehicleElapsed.current += dt;
     if (nearestVehicleElapsed.current >= 0.18) {
-      _playerVec.set(pos.x, pos.y, pos.z);
-      let bestId: string | null = null;
-      let bestDist = Infinity;
-      const vehiclePositions = useGameStore.getState().vehiclePositions;
-      for (const [vid, vpos] of Object.entries(vehiclePositions)) {
-        _targetPos.set(...vpos);
-        const d = _playerVec.distanceTo(_targetPos);
-        if (d < bestDist) {
-          bestDist = d;
-          bestId = vid;
+      if (worldMode === 'city') {
+        _playerVec.set(pos.x, pos.y, pos.z);
+        let bestId: string | null = null;
+        let bestDist = Infinity;
+        const vehiclePositions = useGameStore.getState().vehiclePositions;
+        for (const [vid, vpos] of Object.entries(vehiclePositions)) {
+          _targetPos.set(...vpos);
+          const d = _playerVec.distanceTo(_targetPos);
+          if (d < bestDist) {
+            bestDist = d;
+            bestId = vid;
+          }
         }
-      }
 
-      const prevNearest = useGameStore.getState().nearestVehicleId;
-      const prevDist = useGameStore.getState().nearestVehicleDistance;
+        const prevNearest = useGameStore.getState().nearestVehicleId;
+        const prevDist = useGameStore.getState().nearestVehicleDistance;
 
-      const wasNear = prevDist < VEHICLE_INTERACT_DISTANCE;
-      const nowNear = bestDist < VEHICLE_INTERACT_DISTANCE;
-      const crossedNearThreshold =
-        (wasNear && bestDist > VEHICLE_INTERACT_DISTANCE + VEHICLE_DISTANCE_HYSTERESIS) ||
-        (!wasNear && bestDist < VEHICLE_INTERACT_DISTANCE - VEHICLE_DISTANCE_HYSTERESIS);
+        const wasNear = prevDist < VEHICLE_INTERACT_DISTANCE;
+        const nowNear = bestDist < VEHICLE_INTERACT_DISTANCE;
+        const crossedNearThreshold =
+          (wasNear && bestDist > VEHICLE_INTERACT_DISTANCE + VEHICLE_DISTANCE_HYSTERESIS) ||
+          (!wasNear && bestDist < VEHICLE_INTERACT_DISTANCE - VEHICLE_DISTANCE_HYSTERESIS);
 
-      const shouldCommitNearest =
-        bestId !== prevNearest ||
-        crossedNearThreshold ||
-        (nowNear && Math.abs(bestDist - prevDist) > 0.9);
+        const shouldCommitNearest =
+          bestId !== prevNearest ||
+          crossedNearThreshold ||
+          (nowNear && Math.abs(bestDist - prevDist) > 0.9);
 
-      if (shouldCommitNearest) {
-        const vType = bestId ? bestId.split('-')[0] : null;
-        setNearestVehicle(bestId, bestDist, vType);
+        if (shouldCommitNearest) {
+          const vType = bestId ? bestId.split('-')[0] : null;
+          setNearestVehicle(bestId, bestDist, vType);
+        }
       }
 
       nearestVehicleElapsed.current = 0;
@@ -192,16 +195,18 @@ export function Player({ cameraMode }: PlayerProps) {
     }
 
     // Boundary clamping
-    const clampedX = THREE.MathUtils.clamp(pos.x, -CITY_BOUNDARY, CITY_BOUNDARY);
-    const clampedZ = THREE.MathUtils.clamp(pos.z, -CITY_BOUNDARY, CITY_BOUNDARY);
-    if (Math.abs(pos.x - clampedX) > 0.01 || Math.abs(pos.z - clampedZ) > 0.01) {
-      bodyRef.current.setTranslation({ x: clampedX, y: pos.y, z: clampedZ }, true);
-      const v = bodyRef.current.linvel();
-      bodyRef.current.setLinvel({
-        x: Math.abs(pos.x - clampedX) > 0.01 ? 0 : v.x,
-        y: v.y,
-        z: Math.abs(pos.z - clampedZ) > 0.01 ? 0 : v.z,
-      }, true);
+    if (worldMode === 'city') {
+      const clampedX = THREE.MathUtils.clamp(pos.x, -CITY_BOUNDARY, CITY_BOUNDARY);
+      const clampedZ = THREE.MathUtils.clamp(pos.z, -CITY_BOUNDARY, CITY_BOUNDARY);
+      if (Math.abs(pos.x - clampedX) > 0.01 || Math.abs(pos.z - clampedZ) > 0.01) {
+        bodyRef.current.setTranslation({ x: clampedX, y: pos.y, z: clampedZ }, true);
+        const v = bodyRef.current.linvel();
+        bodyRef.current.setLinvel({
+          x: Math.abs(pos.x - clampedX) > 0.01 ? 0 : v.x,
+          y: v.y,
+          z: Math.abs(pos.z - clampedZ) > 0.01 ? 0 : v.z,
+        }, true);
+      }
     }
 
     if (controlMode !== 'player') {

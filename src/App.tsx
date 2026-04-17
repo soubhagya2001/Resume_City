@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
-import { Experience } from './components/Experience';
+import { Experience, type WorldMode } from './components/Experience';
 import { Minimap } from './components/Minimap';
 import { type EnvironmentMode } from './components/City.tsx';
 import { ResumeSection, resumeProfile } from './data/resumeData';
@@ -23,6 +23,7 @@ const RIDE_DISTANCE = 6;
 
 export default function App() {
   const [selectedSection, setSelectedSection] = useState<ResumeSection | null>(null);
+  const [worldMode, setWorldMode] = useState<WorldMode>('city');
   const [educationSlideIndex, setEducationSlideIndex] = useState(0);
   const [educationSlideDirection, setEducationSlideDirection] = useState<1 | -1>(1);
   const [showInstructions, setShowInstructions] = useState(false);
@@ -78,7 +79,16 @@ export default function App() {
   const controlMode = useGameStore((state) => state.controlMode);
   const nearestVehicleDistance = useGameStore((state) => state.nearestVehicleDistance);
   const nearestVehicleType = useGameStore((state) => state.nearestVehicleType);
-  const isNearVehicle = nearestVehicleDistance < RIDE_DISTANCE;
+  const isNearVehicle = worldMode === 'city' && nearestVehicleDistance < RIDE_DISTANCE;
+
+  useEffect(() => {
+    if (worldMode === 'city') return;
+
+    const game = useGameStore.getState();
+    game.setActiveVehicleId(null);
+    game.setControlMode('player');
+    game.setNearestVehicle(null, Infinity, null);
+  }, [worldMode]);
 
   // Cycle camera modes and handle vehicle interaction
   useEffect(() => {
@@ -91,6 +101,8 @@ export default function App() {
         });
       }
       if (e.key.toLowerCase() === 'f') {
+        if (worldMode !== 'city') return;
+
         const game = useGameStore.getState();
 
         if (game.controlMode === 'player') {
@@ -126,7 +138,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [worldMode]);
 
   // Human-friendly vehicle name
   const vehicleLabel = nearestVehicleType
@@ -143,7 +155,19 @@ export default function App() {
     setEducationSlideIndex((prev) => (prev + direction + educationItems.length) % educationItems.length);
   };
 
+  const handleEnterProjectFarm = () => {
+    setSelectedSection(null);
+    setShowSettings(false);
+    setWorldMode('project-farm');
+  };
+
+  const handleReturnToCity = () => {
+    setWorldMode('city');
+  };
+
   const handleSelectSection = (section: ResumeSection) => {
+    if (worldMode !== 'city') return;
+
     if (section.id === 'education') {
       setEducationSlideIndex(0);
       setEducationSlideDirection(1);
@@ -159,6 +183,9 @@ export default function App() {
         onSelectSection={handleSelectSection}
         cameraMode={cameraMode}
         environmentMode={environmentMode}
+        worldMode={worldMode}
+        onEnterProjectFarm={handleEnterProjectFarm}
+        onReturnToCity={handleReturnToCity}
       />
 
       {/* Minimal Playful UI Overlay */}
@@ -171,7 +198,15 @@ export default function App() {
         </p>
       </div>
 
-      <Minimap />
+      {worldMode === 'city' ? <Minimap /> : null}
+
+      {worldMode === 'project-farm' ? (
+        <div className="absolute top-8 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+          <div className="rounded-full border border-white/40 bg-[#0f172a]/70 px-5 py-2 text-xs font-black uppercase tracking-[0.18em] text-[#dcfce7] backdrop-blur-sm">
+            Project Farm World | Use the farmhouse gate to return
+          </div>
+        </div>
+      ) : null}
 
       <div className="absolute top-8 right-8 z-20 flex flex-col items-end gap-2">
         <div className="flex gap-2">
@@ -331,7 +366,10 @@ export default function App() {
       </AnimatePresence>
 
       {/* Resume Details Dialog */}
-      <Dialog open={!!selectedSection} onOpenChange={(open) => !open && setSelectedSection(null)}>
+      <Dialog
+        open={worldMode === 'city' && !!selectedSection}
+        onOpenChange={(open) => !open && setSelectedSection(null)}
+      >
         <DialogContent className="sm:max-w-[600px] bg-white border-0 rounded-[2rem] shadow-2xl p-0 overflow-hidden">
           <div className="h-32 w-full relative" style={{ backgroundColor: selectedSection?.color || '#ff6b6b' }}>
             <div className="absolute -bottom-10 left-8 w-20 h-20 bg-white rounded-2xl flex items-center justify-center shadow-lg rotate-3">

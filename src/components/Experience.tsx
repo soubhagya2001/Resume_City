@@ -6,11 +6,17 @@ import { Vehicle } from './Vehicles';
 import { City, type EnvironmentMode } from './City.tsx';
 import { InteractiveObject } from './InteractiveObject';
 import { resumeData, ResumeSection } from '../data/resumeData';
+import { ProjectFarmWorld } from './project-farm/ProjectFarmWorld';
+
+export type WorldMode = 'city' | 'project-farm';
 
 interface ExperienceProps {
   onSelectSection: (section: ResumeSection) => void;
   cameraMode: 'firstPerson' | 'thirdPerson' | 'topDown';
   environmentMode: EnvironmentMode;
+  worldMode: WorldMode;
+  onEnterProjectFarm: () => void;
+  onReturnToCity: () => void;
 }
 
 /* ─── Vehicle layout around the city ─── */
@@ -27,6 +33,9 @@ export function Experience({
   onSelectSection,
   cameraMode,
   environmentMode,
+  worldMode,
+  onEnterProjectFarm,
+  onReturnToCity,
 }: ExperienceProps) {
   return (
     <KeyboardControls
@@ -41,30 +50,36 @@ export function Experience({
     >
       <Canvas shadows camera={{ fov: 45 }}>
         <Physics>
-          <Player cameraMode={cameraMode} />
+          <Player key={`player-${worldMode}`} cameraMode={cameraMode} worldMode={worldMode} />
 
-          {/* Vehicles — cars, motorcycles, bicycles */}
-          {VEHICLES.map((v) => (
-            <Vehicle
-              key={v.id}
-              id={v.id}
-              type={v.type}
-              position={v.position}
-              rotation={v.rotation}
-              color={v.color}
-              cameraMode={cameraMode}
-            />
-          ))}
+          {worldMode === 'city' ? (
+            <>
+              {/* Vehicles — cars, motorcycles, bicycles */}
+              {VEHICLES.map((v) => (
+                <Vehicle
+                  key={v.id}
+                  id={v.id}
+                  type={v.type}
+                  position={v.position}
+                  rotation={v.rotation}
+                  color={v.color}
+                  cameraMode={cameraMode}
+                />
+              ))}
 
-          <City environmentMode={environmentMode} />
+              <City environmentMode={environmentMode} onEnterProjectFarm={onEnterProjectFarm} />
 
-          {resumeData.map((section) => (
-            <InteractiveObject
-              key={section.id}
-              section={section}
-              onSelect={onSelectSection}
-            />
-          ))}
+              {resumeData.map((section) => (
+                <InteractiveObject
+                  key={section.id}
+                  section={section}
+                  onSelect={onSelectSection}
+                />
+              ))}
+            </>
+          ) : (
+            <ProjectFarmWorld githubUsername="soubhagya2001" onReturnToCity={onReturnToCity} />
+          )}
         </Physics>
       </Canvas>
     </KeyboardControls>

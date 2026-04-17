@@ -262,7 +262,7 @@ export function Minimap() {
                     width: `${block.width}%`,
                     height: `${block.depth}%`,
                     backgroundColor: block.color,
-                    borderColor: block.outline ?? '#334155',
+                    borderColor: 'outline' in block ? block.outline : '#334155',
                   }}
                 />
               ))}

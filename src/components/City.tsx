@@ -1,6 +1,6 @@
-import { Suspense, useMemo, useRef } from 'react';
+import { Suspense, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Float, Sky, Stars } from '@react-three/drei';
+import { Float, Sky, Stars, Text } from '@react-three/drei';
 import { RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { FluffyGrass } from './FluffyGrass';
@@ -44,11 +44,12 @@ export type EnvironmentMode = 'auto' | 'day' | 'evening' | 'night';
 
 interface CityProps {
   environmentMode?: EnvironmentMode;
+  onEnterProjectFarm?: () => void;
 }
 
 const EDUCATION_GUIDE_POSITION: [number, number, number] = [13.4, 0, 17.02];
 
-export function City({ environmentMode = 'auto' }: CityProps) {
+export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps) {
   const ambientRef = useRef<THREE.AmbientLight>(null!);
   const sunLightRef = useRef<THREE.DirectionalLight>(null!);
   const moonLightRef = useRef<THREE.DirectionalLight>(null!);
@@ -257,6 +258,7 @@ export function City({ environmentMode = 'auto' }: CityProps) {
       <Building position={[-10, 0, -10]} width={7} height={18} depth={7} color="#94a3b8" label="TECH HQ" design={2} />
       <ParkingLot position={[-10, 0, -20]} />
       <Building position={[10, 0, 10]} width={6.4} height={5.8} depth={6.4} color="#fde68a" label="HOME" design={1} />
+      <ProjectFarmBillboard position={[16, 0, 14]} rotation={-Math.PI / 4} onTeleport={onEnterProjectFarm} />
       <Shop position={[-34, 0, 10]} color="#f87171" label="CAFE" />
       <ParkingLot position={[-25, 0, 10]} rotation={Math.PI / 2} />
       <Shop position={[34, 0, -10]} color="#fbbf24" label="BAKERY" />
@@ -492,5 +494,53 @@ export function City({ environmentMode = 'auto' }: CityProps) {
       <directionalLight ref={fillLightRef} position={[-40, 50, -40]} intensity={0.4} color="#c4b5fd" />
       <hemisphereLight ref={hemiRef} intensity={0.3} color="#87ceeb" groundColor="#4a7c3f" />
     </>
+  );
+}
+
+function ProjectFarmBillboard({
+  position,
+  rotation = 0,
+  onTeleport,
+}: {
+  position: [number, number, number];
+  rotation?: number;
+  onTeleport?: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <group position={position} rotation={[0, rotation, 0]}>
+      <mesh position={[0, 1.6, 0]} castShadow>
+        <cylinderGeometry args={[0.12, 0.14, 3.2, 10]} />
+        <meshStandardMaterial color="#334155" metalness={0.35} roughness={0.55} />
+      </mesh>
+
+      <group
+        position={[0, 3.4, 0]}
+        onPointerOver={() => setHovered(true)}
+        onPointerOut={() => setHovered(false)}
+        onClick={(event) => {
+          event.stopPropagation();
+          onTeleport?.();
+        }}
+      >
+        <mesh castShadow>
+          <boxGeometry args={[4.8, 2.2, 0.2]} />
+          <meshStandardMaterial color={hovered ? '#0ea5e9' : '#1e3a8a'} roughness={0.5} metalness={0.1} />
+        </mesh>
+
+        <mesh position={[0, 0, 0.12]}>
+          <planeGeometry args={[4.5, 1.9]} />
+          <meshStandardMaterial color="#0f172a" />
+        </mesh>
+
+        <Text position={[0, 0.35, 0.13]} fontSize={0.34} color="#f8fafc" anchorX="center" anchorY="middle">
+          PROJECT FARM
+        </Text>
+        <Text position={[0, -0.35, 0.13]} fontSize={0.2} color="#bae6fd" anchorX="center" anchorY="middle" maxWidth={4.2}>
+          Click to teleport and explore GitHub projects
+        </Text>
+      </group>
+    </group>
   );
 }
