@@ -4,7 +4,19 @@ import { RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { resumeProfile } from '../../data/resumeData';
 import { fetchGithubProjects } from './githubProjects';
-import { AnimalHut, FarmAnimal, FarmBoundary, FarmHouseGate, FarmIrrigationNetwork, LanguageField, WaterFacility } from './FarmSceneParts';
+import {
+  AnimalHut,
+  FarmAnimal,
+  FarmBoundary,
+  FarmHouseGate,
+  FarmIrrigationNetwork,
+  HayBaleStack,
+  LanguageField,
+  Scarecrow,
+  VegetablePatch,
+  WaterFacility,
+  Windmill,
+} from './FarmSceneParts';
 import type { GithubProjectInfo, LanguageFieldData } from './types';
 
 const FIELD_SPACING = 19;
@@ -232,6 +244,13 @@ export function ProjectFarmWorld({
       <FarmIrrigationNetwork source={WATER_SOURCE} targets={fieldLayouts.map((field) => field.position)} />
 
       <WaterFacility position={WATER_SOURCE} />
+
+      <Windmill position={[-46, 0, 18]} />
+      <Scarecrow position={[-12, 0, -28]} />
+      <HayBaleStack position={[18, 0, -30]} />
+      <HayBaleStack position={[34, 0, -24]} />
+      <VegetablePatch position={[-40, 0, -24]} size={[7.6, 4.6]} />
+      <VegetablePatch position={[8, 0, -32]} size={[6.4, 4]} />
 
       {ANIMAL_HUTS.map((hut) => (
         <AnimalHut key={`hut-${hut.label}`} position={hut.position} label={hut.label} color={hut.color} />

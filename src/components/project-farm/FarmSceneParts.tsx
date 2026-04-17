@@ -156,6 +156,8 @@ interface IrrigationSegment {
   key: string;
   position: [number, number, number];
   size: [number, number, number];
+  alongX: boolean;
+  flowLength: number;
 }
 
 function buildIrrigationSegment(
@@ -174,7 +176,46 @@ function buildIrrigationSegment(
     key,
     position: [(start[0] + end[0]) / 2, 0.04, (start[1] + end[1]) / 2],
     size: alongX ? [length + 0.55, 0.06, 0.62] : [0.62, 0.06, length + 0.55],
+    alongX,
+    flowLength: length + 0.55,
   };
+}
+
+function IrrigationFlowBand({ segment, phase }: { segment: IrrigationSegment; phase: number }) {
+  const bandRef = useRef<THREE.Mesh>(null);
+
+  useFrame((state) => {
+    if (!bandRef.current) return;
+
+    const t = state.clock.elapsedTime * 2.1 + phase;
+    const travel = Math.sin(t) * segment.flowLength * 0.42;
+
+    if (segment.alongX) {
+      bandRef.current.position.set(segment.position[0] + travel, 0.083, segment.position[2]);
+    } else {
+      bandRef.current.position.set(segment.position[0], 0.083, segment.position[2] + travel);
+    }
+
+    const material = bandRef.current.material;
+    if (material instanceof THREE.MeshStandardMaterial) {
+      material.emissiveIntensity = 0.32 + Math.sin(t * 1.8) * 0.14;
+    }
+  });
+
+  return (
+    <mesh ref={bandRef} castShadow>
+      <boxGeometry args={segment.alongX ? [0.48, 0.01, 0.24] : [0.24, 0.01, 0.48]} />
+      <meshStandardMaterial
+        color="#dbeafe"
+        emissive="#38bdf8"
+        emissiveIntensity={0.32}
+        transparent
+        opacity={0.92}
+        roughness={0.2}
+        metalness={0.06}
+      />
+    </mesh>
+  );
 }
 
 export function FarmIrrigationNetwork({
@@ -185,6 +226,14 @@ export function FarmIrrigationNetwork({
   targets: [number, number, number][];
 }) {
   const textures = useFarmTextures();
+  const flowNormalTexture = useMemo(() => {
+    const cloned = textures.waterNormal.clone();
+    cloned.wrapS = THREE.RepeatWrapping;
+    cloned.wrapT = THREE.RepeatWrapping;
+    cloned.repeat.set(3.4, 3.4);
+    cloned.needsUpdate = true;
+    return cloned;
+  }, [textures.waterNormal]);
   const normalScale = useMemo(() => new THREE.Vector2(0.32, 0.32), []);
   const flowHighlightsRef = useRef<THREE.Mesh[]>([]);
 
@@ -225,8 +274,17 @@ export function FarmIrrigationNetwork({
     flowHighlightsRef.current = flowHighlightsRef.current.slice(0, segments.length);
   }, [segments.length]);
 
+  useEffect(() => {
+    return () => {
+      flowNormalTexture.dispose();
+    };
+  }, [flowNormalTexture]);
+
   useFrame((state) => {
     const pulse = 0.28 + Math.sin(state.clock.elapsedTime * 3.6) * 0.08;
+    flowNormalTexture.offset.x = (state.clock.elapsedTime * 0.32) % 1;
+    flowNormalTexture.offset.y = (-state.clock.elapsedTime * 0.21) % 1;
+
     flowHighlightsRef.current.forEach((mesh, index) => {
       if (!mesh.material || !(mesh.material instanceof THREE.MeshStandardMaterial)) return;
       const material = mesh.material;
@@ -248,7 +306,7 @@ export function FarmIrrigationNetwork({
             <boxGeometry args={[segment.size[0] * 0.82, 0.024, segment.size[2] * 0.82]} />
             <meshStandardMaterial
               color="#60a5fa"
-              normalMap={textures.waterNormal}
+              normalMap={flowNormalTexture}
               normalScale={normalScale}
               transparent
               opacity={0.88}
@@ -256,6 +314,10 @@ export function FarmIrrigationNetwork({
               metalness={0.06}
             />
           </mesh>
+
+          {[0.2, 2.25, 4.4].map((phase) => (
+            <IrrigationFlowBand key={`${segment.key}-flow-${phase}`} segment={segment} phase={phase + index * 0.45} />
+          ))}
 
           <mesh
             ref={(node) => {
@@ -494,6 +556,193 @@ export function WaterFacility({ position }: { position: [number, number, number]
   );
 }
 
+export function HayBaleStack({ position }: { position: [number, number, number] }) {
+  const balePositions: [number, number, number][] = [
+    [0, 0.34, 0],
+    [0.9, 0.34, 0.08],
+    [-0.88, 0.34, -0.1],
+    [0.04, 0.95, 0.02],
+  ];
+
+  return (
+    <group position={position}>
+      {balePositions.map((bale, index) => (
+        <group key={`hay-bale-${index}`} position={bale} rotation={[0, index * 0.18, Math.PI / 2]}>
+          <mesh castShadow>
+            <cylinderGeometry args={[0.38, 0.38, 0.72, 18]} />
+            <meshStandardMaterial color="#eab308" roughness={0.86} />
+          </mesh>
+          {[0.16, -0.16].map((offset, stripeIndex) => (
+            <mesh key={`hay-band-${index}-${stripeIndex}`} position={[0, 0, offset]}>
+              <torusGeometry args={[0.36, 0.018, 8, 24]} />
+              <meshStandardMaterial color="#92400e" roughness={0.74} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+export function Scarecrow({ position }: { position: [number, number, number] }) {
+  const hatRef = useRef<THREE.Group>(null);
+
+  useFrame((state) => {
+    if (!hatRef.current) return;
+
+    hatRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.7) * 0.06;
+    hatRef.current.position.y = 2.72 + Math.sin(state.clock.elapsedTime * 1.4) * 0.02;
+  });
+
+  return (
+    <group position={position}>
+      <mesh position={[0, 1.35, 0]} castShadow>
+        <cylinderGeometry args={[0.08, 0.1, 2.7, 10]} />
+        <meshStandardMaterial color="#8b5a2b" roughness={0.84} />
+      </mesh>
+
+      <mesh position={[0, 2.18, 0]} castShadow>
+        <boxGeometry args={[1.75, 0.08, 0.08]} />
+        <meshStandardMaterial color="#8b5a2b" roughness={0.84} />
+      </mesh>
+
+      <mesh position={[0, 1.95, 0.03]} castShadow>
+        <boxGeometry args={[0.95, 1.08, 0.1]} />
+        <meshStandardMaterial color="#a78bfa" roughness={0.76} />
+      </mesh>
+
+      <mesh position={[0, 2.7, 0.02]} castShadow>
+        <sphereGeometry args={[0.22, 16, 16]} />
+        <meshStandardMaterial color="#fcd34d" roughness={0.62} />
+      </mesh>
+
+      {[[-0.08, 2.75, 0.22], [0.08, 2.75, 0.22]].map(([x, y, z], index) => (
+        <mesh key={`scarecrow-eye-${index}`} position={[x, y, z]}>
+          <sphereGeometry args={[0.018, 10, 10]} />
+          <meshStandardMaterial color="#0f172a" />
+        </mesh>
+      ))}
+
+      <mesh position={[0, 2.65, 0.24]}>
+        <boxGeometry args={[0.12, 0.02, 0.02]} />
+        <meshStandardMaterial color="#7f1d1d" roughness={0.72} />
+      </mesh>
+
+      <group ref={hatRef}>
+        <mesh position={[0, 2.88, 0.02]} castShadow>
+          <cylinderGeometry args={[0.28, 0.34, 0.23, 18]} />
+          <meshStandardMaterial color="#1f2937" roughness={0.74} />
+        </mesh>
+        <mesh position={[0, 2.77, 0.02]} rotation={[-Math.PI / 2, 0, 0]} castShadow>
+          <ringGeometry args={[0.16, 0.42, 22]} />
+          <meshStandardMaterial color="#111827" roughness={0.82} />
+        </mesh>
+      </group>
+
+      {[[-0.9, 2.18, 0], [0.9, 2.18, 0]].map(([x, y, z], index) => (
+        <mesh key={`straw-${index}`} position={[x, y, z]} rotation={[0, 0, index === 0 ? -0.2 : 0.2]} castShadow>
+          <coneGeometry args={[0.08, 0.28, 6]} />
+          <meshStandardMaterial color="#eab308" roughness={0.8} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+export function Windmill({ position }: { position: [number, number, number] }) {
+  const bladeRef = useRef<THREE.Group>(null);
+
+  useFrame(() => {
+    if (!bladeRef.current) return;
+    bladeRef.current.rotation.z += 0.045;
+  });
+
+  return (
+    <group position={position}>
+      <mesh position={[0, 3.6, 0]} castShadow>
+        <cylinderGeometry args={[0.45, 0.62, 7.2, 18]} />
+        <meshStandardMaterial color="#d1d5db" roughness={0.62} />
+      </mesh>
+
+      <mesh position={[0, 7.48, 0]} castShadow>
+        <coneGeometry args={[0.9, 1.2, 18]} />
+        <meshStandardMaterial color="#94a3b8" roughness={0.56} />
+      </mesh>
+
+      <group ref={bladeRef} position={[0, 7.05, 0.68]}>
+        <mesh castShadow>
+          <cylinderGeometry args={[0.13, 0.13, 0.22, 12]} />
+          <meshStandardMaterial color="#334155" roughness={0.55} />
+        </mesh>
+
+        {Array.from({ length: 6 }).map((_, index) => {
+          const angle = (index / 6) * Math.PI * 2;
+          return (
+            <mesh key={`windmill-blade-${index}`} position={[Math.cos(angle) * 0.92, Math.sin(angle) * 0.92, 0]} rotation={[0, 0, angle]} castShadow>
+              <boxGeometry args={[1.55, 0.18, 0.05]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.58} />
+            </mesh>
+          );
+        })}
+      </group>
+    </group>
+  );
+}
+
+export function VegetablePatch({
+  position,
+  size = [6.4, 4.2],
+}: {
+  position: [number, number, number];
+  size?: [number, number];
+}) {
+  const [width, depth] = size;
+  const rows = 4;
+  const cols = 7;
+
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.05, 0]} receiveShadow>
+        <boxGeometry args={[width, 0.1, depth]} />
+        <meshStandardMaterial color="#7c5e3a" roughness={0.96} />
+      </mesh>
+
+      {Array.from({ length: rows }).map((_, row) => {
+        const z = -depth / 2 + 0.6 + (row * (depth - 1.2)) / (rows - 1);
+        return (
+          <mesh key={`veg-furrow-${row}`} position={[0, 0.11, z]} receiveShadow>
+            <boxGeometry args={[width - 0.65, 0.04, 0.22]} />
+            <meshStandardMaterial color="#5b3d23" roughness={1} />
+          </mesh>
+        );
+      })}
+
+      {Array.from({ length: rows }).map((_, row) =>
+        Array.from({ length: cols }).map((_, col) => {
+          const x = -width / 2 + 0.68 + (col * (width - 1.36)) / (cols - 1);
+          const z = -depth / 2 + 0.6 + (row * (depth - 1.2)) / (rows - 1);
+          const hue = 95 + ((row + col) % 3) * 14;
+
+          return (
+            <group key={`veg-sprout-${row}-${col}`} position={[x, 0.17, z]}>
+              <mesh castShadow>
+                <cylinderGeometry args={[0.018, 0.025, 0.12, 8]} />
+                <meshStandardMaterial color="#15803d" roughness={0.74} />
+              </mesh>
+              {[-1, 1].map((side) => (
+                <mesh key={`veg-leaf-${row}-${col}-${side}`} position={[side * 0.04, 0.05, 0]} rotation={[0.2, side * 0.72, side * 0.52]} castShadow>
+                  <coneGeometry args={[0.035, 0.12, 6]} />
+                  <meshStandardMaterial color={`hsl(${hue}, 70%, 42%)`} roughness={0.66} />
+                </mesh>
+              ))}
+            </group>
+          );
+        }),
+      )}
+    </group>
+  );
+}
+
 export function AnimalHut({
   position,
   label,
@@ -590,6 +839,16 @@ export function FarmAnimal({
 
   const bodyColor = type === 'hen' ? '#fff7cf' : type === 'pig' ? '#f8b4d4' : '#f4f6f8';
   const accentColor = type === 'hen' ? '#fbbf24' : type === 'pig' ? '#f472b6' : '#1f2937';
+  const coatSeed = useMemo(() => `${type}-${phase.toFixed(6)}`, [type, phase]);
+  const coatColor = useMemo(() => {
+    const tone = new THREE.Color(bodyColor);
+    tone.offsetHSL(
+      (hashRatio(`${coatSeed}-h`) - 0.5) * 0.03,
+      (hashRatio(`${coatSeed}-s`) - 0.5) * 0.05,
+      (hashRatio(`${coatSeed}-l`) - 0.5) * 0.07,
+    );
+    return tone.getStyle();
+  }, [bodyColor, coatSeed]);
 
   const bodyScale: [number, number, number] =
     type === 'hen' ? [0.36, 0.25, 0.5] : type === 'pig' ? [0.66, 0.4, 0.86] : [0.94, 0.56, 1.18];
@@ -655,13 +914,13 @@ export function FarmAnimal({
     <group ref={groupRef} position={position}>
       <mesh position={[0, bodyCenterY, 0]} scale={bodyScale} castShadow>
         <sphereGeometry args={[1, 24, 24]} />
-        <meshStandardMaterial color={bodyColor} roughness={0.78} />
+        <meshStandardMaterial color={coatColor} roughness={0.76} metalness={0.02} />
       </mesh>
 
       <group name="animal-head" position={[0, bodyCenterY + bodyScale[1] * 0.42, bodyScale[2] * 0.6]}>
         <mesh castShadow>
           <sphereGeometry args={[headRadius, 18, 18]} />
-          <meshStandardMaterial color={bodyColor} roughness={0.72} />
+          <meshStandardMaterial color={coatColor} roughness={0.7} metalness={0.02} />
         </mesh>
 
         {[-1, 1].map((x) => (
@@ -792,7 +1051,7 @@ export function FarmAnimal({
 
       <mesh position={[0, bodyCenterY + bodyScale[1] * 0.98, bodyScale[2] * 0.48]} castShadow>
         <sphereGeometry args={[headRadius * 0.32, 10, 10]} />
-        <meshStandardMaterial color={bodyColor} roughness={0.75} />
+        <meshStandardMaterial color={coatColor} roughness={0.74} />
       </mesh>
     </group>
   );
@@ -968,6 +1227,23 @@ function ProjectPlant({
   const variant = variantForProject(project, language);
   const petals = 7 + (stableHash(project.name) % 6);
   const flowerSeed = `${project.id}-${language}-${project.name}`;
+  const groundBlossoms = useMemo(
+    () =>
+      Array.from({ length: 4 }).map((_, index) => {
+        const angle = (index / 4) * Math.PI * 2 + hashRatio(`${flowerSeed}-ground-a-${index}`) * 0.6;
+        const radius = 0.22 + hashRatio(`${flowerSeed}-ground-r-${index}`) * 0.18;
+        const scale = 0.7 + hashRatio(`${flowerSeed}-ground-s-${index}`) * 0.55;
+        const hue = hueForLanguage(language) + index * 21;
+
+        return {
+          x: Math.cos(angle) * radius,
+          z: Math.sin(angle) * radius,
+          scale,
+          color: `hsl(${hue % 360}, 72%, 57%)`,
+        };
+      }),
+    [flowerSeed, language],
+  );
 
   useFrame((state, delta) => {
     if (!groupRef.current) return;
@@ -999,6 +1275,42 @@ function ProjectPlant({
         <circleGeometry args={[0.52, 16]} />
         <meshStandardMaterial color="#7c5e3a" roughness={0.96} />
       </mesh>
+
+      {groundBlossoms.map((bloom, index) => (
+        <group key={`ground-bloom-${index}`} position={[bloom.x, 0.02, bloom.z]} scale={bloom.scale}>
+          <mesh position={[0, 0.06, 0]} castShadow>
+            <cylinderGeometry args={[0.012, 0.016, 0.13, 8]} />
+            <meshStandardMaterial color="#15803d" roughness={0.74} />
+          </mesh>
+
+          {Array.from({ length: 6 }).map((_, petalIndex) => {
+            const angle = (petalIndex / 6) * Math.PI * 2;
+            return (
+              <mesh
+                key={`ground-bloom-${index}-petal-${petalIndex}`}
+                position={[Math.cos(angle) * 0.042, 0.118, Math.sin(angle) * 0.042]}
+                rotation={[0.4, angle, 0.1]}
+                castShadow
+              >
+                <planeGeometry args={[0.05, 0.07]} />
+                <meshStandardMaterial
+                  map={textures.bloomSprite}
+                  color={bloom.color}
+                  transparent
+                  alphaTest={0.15}
+                  roughness={0.46}
+                  side={THREE.DoubleSide}
+                />
+              </mesh>
+            );
+          })}
+
+          <mesh position={[0, 0.118, 0]} castShadow>
+            <sphereGeometry args={[0.016, 10, 10]} />
+            <meshStandardMaterial color="#fef08a" roughness={0.5} />
+          </mesh>
+        </group>
+      ))}
 
       <mesh position={[0, plantHeight / 2, 0]} castShadow>
         <cylinderGeometry args={[0.06, 0.08, plantHeight, 10]} />
@@ -1137,6 +1449,36 @@ function FarmFieldBillboard({
         </Text>
         <Text
           position={[0, -0.18, 0.1]}
+          fontSize={0.11}
+          color="#334155"
+          anchorX="center"
+          anchorY="middle"
+          maxWidth={2.66}
+          lineHeight={1.2}
+          textAlign="left"
+        >
+          {projectBoardText}
+        </Text>
+
+        <mesh position={[0, -0.05, -0.08]} rotation={[0, Math.PI, 0]}>
+          <planeGeometry args={[boardWidth - 0.5, boardHeight - 0.55]} />
+          <meshStandardMaterial color="#f8efe1" roughness={0.94} />
+        </mesh>
+
+        <Text
+          position={[0, 0.62, -0.1]}
+          rotation={[0, Math.PI, 0]}
+          fontSize={0.2}
+          color="#1f2937"
+          anchorX="center"
+          anchorY="middle"
+          maxWidth={2.8}
+        >
+          {`${language.toUpperCase()} PROJECTS`}
+        </Text>
+        <Text
+          position={[0, -0.18, -0.1]}
+          rotation={[0, Math.PI, 0]}
           fontSize={0.11}
           color="#334155"
           anchorX="center"
