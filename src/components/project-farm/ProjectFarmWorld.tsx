@@ -223,16 +223,16 @@ export function ProjectFarmWorld({
 
       <WaterFacility position={WATER_SOURCE} />
 
-      <AnimalHut position={[24, 0, -10]} label="HEN HOUSE" color="#fde68a" />
-      <AnimalHut position={[31, 0, -2]} label="PIG HOUSE" color="#f9a8d4" />
-      <AnimalHut position={[24, 0, 6]} label="COW BARN" color="#bfdbfe" />
+      <AnimalHut position={[46, 0, -16]} label="HEN HOUSE" color="#fde68a" />
+      <AnimalHut position={[54, 0, -6]} label="PIG HOUSE" color="#f9a8d4" />
+      <AnimalHut position={[46, 0, 7]} label="COW BARN" color="#bfdbfe" />
 
-      <FarmAnimal type="hen" position={[27, 0, -10]} roamRadius={1.8} />
-      <FarmAnimal type="hen" position={[23, 0, -13]} roamRadius={1.5} />
-      <FarmAnimal type="pig" position={[34, 0, -2]} roamRadius={1.8} />
-      <FarmAnimal type="pig" position={[29, 0, 1]} roamRadius={1.4} />
-      <FarmAnimal type="cow" position={[28, 0, 7]} roamRadius={1.9} />
-      <FarmAnimal type="cow" position={[22, 0, 9]} roamRadius={1.5} />
+      <FarmAnimal type="hen" position={[49, 0, -16]} roamRadius={1.8} />
+      <FarmAnimal type="hen" position={[45, 0, -20]} roamRadius={1.5} />
+      <FarmAnimal type="pig" position={[57, 0, -6]} roamRadius={1.8} />
+      <FarmAnimal type="pig" position={[52, 0, -2]} roamRadius={1.4} />
+      <FarmAnimal type="cow" position={[49, 0, 8]} roamRadius={1.9} />
+      <FarmAnimal type="cow" position={[44, 0, 11]} roamRadius={1.5} />
 
       <Text
         position={[0, 7.2, -6.4]}

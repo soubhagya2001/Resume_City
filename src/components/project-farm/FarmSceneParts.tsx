@@ -530,12 +530,26 @@ export function AnimalHut({
         </mesh>
       ))}
 
-      <mesh position={[0, 3.67, 0]} rotation={[0, Math.PI / 4, 0]}>
-        <boxGeometry args={[2.95, 0.22, 0.22]} />
-        <meshStandardMaterial color="#78350f" roughness={0.76} />
+      <mesh position={[0, 2.02, 1.62]}>
+        <boxGeometry args={[2.1, 0.44, 0.06]} />
+        <meshStandardMaterial color="#f8fafc" roughness={0.84} />
       </mesh>
 
-      <Text position={[0, 4.02, 0]} fontSize={0.24} color="#f8fafc" anchorX="center" anchorY="middle" outlineWidth={0.02} outlineColor="#111827">
+      <mesh position={[0, 2.02, 1.655]}>
+        <boxGeometry args={[2.02, 0.36, 0.02]} />
+        <meshStandardMaterial color="#e2e8f0" roughness={0.9} />
+      </mesh>
+
+      <Text
+        position={[0, 2.02, 1.68]}
+        fontSize={0.19}
+        color="#0f172a"
+        anchorX="center"
+        anchorY="middle"
+        outlineWidth={0.012}
+        outlineColor="#f8fafc"
+        maxWidth={1.86}
+      >
         {label}
       </Text>
     </group>
@@ -552,63 +566,199 @@ export function FarmAnimal({
   roamRadius?: number;
 }) {
   const groupRef = useRef<THREE.Group>(null!);
+  const legRefs = useRef<THREE.Group[]>([]);
   const phase = useMemo(() => Math.random() * Math.PI * 2, []);
+  const headNodOffset = useMemo(() => Math.random() * Math.PI * 2, []);
+
+  const bodyColor = type === 'hen' ? '#fff7cf' : type === 'pig' ? '#f8b4d4' : '#f4f6f8';
+  const accentColor = type === 'hen' ? '#fbbf24' : type === 'pig' ? '#f472b6' : '#1f2937';
+
+  const bodyScale: [number, number, number] =
+    type === 'hen' ? [0.36, 0.25, 0.5] : type === 'pig' ? [0.66, 0.4, 0.86] : [0.94, 0.56, 1.18];
+  const legHeight = type === 'hen' ? 0.2 : type === 'pig' ? 0.24 : 0.36;
+  const legRadius = type === 'hen' ? 0.025 : type === 'pig' ? 0.045 : 0.055;
+  const legSpreadX = type === 'hen' ? 0.12 : type === 'pig' ? 0.22 : 0.3;
+  const legSpreadZ = type === 'hen' ? 0.16 : type === 'pig' ? 0.28 : 0.38;
+  const headRadius = type === 'hen' ? 0.16 : type === 'pig' ? 0.24 : 0.29;
+  const bodyCenterY = legHeight + bodyScale[1] * 0.55;
+
+  const legOffsets: [number, number, number][] = [
+    [-legSpreadX, legHeight / 2, -legSpreadZ],
+    [legSpreadX, legHeight / 2, -legSpreadZ],
+    [-legSpreadX, legHeight / 2, legSpreadZ],
+    [legSpreadX, legHeight / 2, legSpreadZ],
+  ];
 
   useFrame((state) => {
     if (!groupRef.current) return;
-    const t = state.clock.elapsedTime * 0.45 + phase;
+
+    const t = state.clock.elapsedTime * 0.55 + phase;
+    const gait = Math.sin(t * 4.4);
+    const sway = Math.sin(t * 1.3) * 0.08;
+    const bob = Math.abs(Math.sin(t * 2.7)) * (type === 'hen' ? 0.03 : 0.04);
 
     groupRef.current.position.x = position[0] + Math.sin(t) * roamRadius;
     groupRef.current.position.z = position[2] + Math.cos(t * 0.7) * roamRadius * 0.8;
-    groupRef.current.position.y = position[1] + Math.abs(Math.sin(t * 2.6)) * 0.04;
-    groupRef.current.rotation.y = Math.sin(t) * 0.35;
-  });
+    groupRef.current.position.y = position[1] + bob;
+    groupRef.current.rotation.y = Math.sin(t * 0.95) * 0.35 + sway;
 
-  const bodyColor = type === 'hen' ? '#fef3c7' : type === 'pig' ? '#f9a8d4' : '#e2e8f0';
-  const headScale = type === 'hen' ? 0.18 : type === 'pig' ? 0.24 : 0.28;
-  const bodySize: [number, number, number] =
-    type === 'hen' ? [0.34, 0.3, 0.45] : type === 'pig' ? [0.6, 0.42, 0.72] : [0.82, 0.52, 1.05];
+    const strideScale = type === 'hen' ? 0.55 : type === 'pig' ? 0.28 : 0.2;
+    legRefs.current.forEach((leg, index) => {
+      if (!leg) return;
+      const direction = index % 2 === 0 ? 1 : -1;
+      leg.rotation.x = gait * strideScale * direction;
+    });
+
+    const headNode = groupRef.current.getObjectByName('animal-head');
+    if (headNode) {
+      headNode.rotation.x = Math.sin(t * 2.4 + headNodOffset) * 0.08;
+      headNode.rotation.z = Math.sin(t * 1.4 + headNodOffset) * 0.04;
+    }
+  });
 
   return (
     <group ref={groupRef} position={position}>
-      <mesh position={[0, bodySize[1] / 2, 0]} castShadow>
-        <boxGeometry args={bodySize} />
-        <meshStandardMaterial color={bodyColor} roughness={0.8} />
-      </mesh>
-      <mesh position={[0, bodySize[1] * 0.95, bodySize[2] * 0.3]} castShadow>
-        <sphereGeometry args={[headScale, 16, 16]} />
-        <meshStandardMaterial color={bodyColor} roughness={0.75} />
+      <mesh position={[0, bodyCenterY, 0]} scale={bodyScale} castShadow>
+        <sphereGeometry args={[1, 24, 24]} />
+        <meshStandardMaterial color={bodyColor} roughness={0.78} />
       </mesh>
 
-      {type === 'pig' ? (
-        <mesh position={[0, bodySize[1] * 0.9, bodySize[2] * 0.46]} castShadow>
-          <sphereGeometry args={[0.11, 12, 12]} />
-          <meshStandardMaterial color="#f472b6" roughness={0.75} />
+      <group name="animal-head" position={[0, bodyCenterY + bodyScale[1] * 0.42, bodyScale[2] * 0.6]}>
+        <mesh castShadow>
+          <sphereGeometry args={[headRadius, 18, 18]} />
+          <meshStandardMaterial color={bodyColor} roughness={0.72} />
         </mesh>
-      ) : null}
 
-      {type === 'hen' ? (
-        <mesh position={[0, bodySize[1] * 0.9, bodySize[2] * 0.51]} castShadow>
-          <coneGeometry args={[0.06, 0.16, 4]} />
-          <meshStandardMaterial color="#f59e0b" roughness={0.65} />
-        </mesh>
-      ) : null}
+        {[-1, 1].map((x) => (
+          <group key={`${type}-eye-group-${x}`} position={[x * headRadius * 0.42, headRadius * 0.15, headRadius * 0.78]}>
+            <mesh>
+              <sphereGeometry args={[0.028, 10, 10]} />
+              <meshStandardMaterial color="#ffffff" roughness={0.2} />
+            </mesh>
+            <mesh position={[x * -0.002, 0, 0.012]}>
+              <sphereGeometry args={[0.014, 10, 10]} />
+              <meshStandardMaterial color="#020617" />
+            </mesh>
+          </group>
+        ))}
+      </group>
 
-      {[-1, 1].map((x) => (
-        <mesh key={`${type}-eye-${x}`} position={[x * headScale * 0.4, bodySize[1] * 1.02, bodySize[2] * 0.43]}>
-          <sphereGeometry args={[0.02, 10, 10]} />
-          <meshStandardMaterial color="#0f172a" />
-        </mesh>
+      {legOffsets.map((legOffset, index) => (
+        <group
+          key={`${type}-leg-${index}`}
+          position={legOffset}
+          ref={(node) => {
+            if (node) legRefs.current[index] = node;
+          }}
+        >
+          <mesh castShadow>
+            <cylinderGeometry args={[legRadius, legRadius * 1.15, legHeight, 10]} />
+            <meshStandardMaterial color={type === 'hen' ? '#f59e0b' : '#334155'} roughness={0.72} />
+          </mesh>
+          <mesh position={[0, -legHeight * 0.48, 0]} castShadow>
+            <sphereGeometry args={[legRadius * 1.1, 10, 10]} />
+            <meshStandardMaterial color={type === 'hen' ? '#d97706' : '#111827'} roughness={0.82} />
+          </mesh>
+        </group>
       ))}
 
-      {[-1, 1].map((x) =>
-        [-1, 1].map((z) => (
-          <mesh key={`${type}-leg-${x}-${z}`} position={[x * bodySize[0] * 0.32, 0.14, z * bodySize[2] * 0.28]} castShadow>
-            <boxGeometry args={[0.08, 0.28, 0.08]} />
-            <meshStandardMaterial color="#1f2937" roughness={0.8} />
+      {type === 'hen' ? (
+        <>
+          <mesh position={[0, bodyCenterY + 0.02, bodyScale[2] * 0.9]} castShadow>
+            <coneGeometry args={[0.05, 0.16, 4]} />
+            <meshStandardMaterial color="#f59e0b" roughness={0.6} />
           </mesh>
-        )),
-      )}
+
+          <mesh position={[0, bodyCenterY + bodyScale[1] * 0.72, bodyScale[2] * 0.58]} castShadow>
+            <coneGeometry args={[0.07, 0.16, 5]} />
+            <meshStandardMaterial color="#ef4444" roughness={0.62} />
+          </mesh>
+
+          {[-1, 1].map((x) => (
+            <mesh key={`hen-wing-${x}`} position={[x * 0.23, bodyCenterY + 0.02, 0]} rotation={[0, 0, x * 0.45]} scale={[1.15, 0.5, 1.45]} castShadow>
+              <sphereGeometry args={[0.12, 12, 12]} />
+              <meshStandardMaterial color="#fef3c7" roughness={0.85} />
+            </mesh>
+          ))}
+
+          {[-0.08, 0, 0.08].map((x, index) => (
+            <mesh key={`hen-tail-${index}`} position={[x, bodyCenterY + 0.06, -bodyScale[2] * 0.72]} rotation={[-0.5, x * 2.2, 0]} castShadow>
+              <coneGeometry args={[0.06, 0.24, 6]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.72} />
+            </mesh>
+          ))}
+        </>
+      ) : null}
+
+      {type === 'pig' ? (
+        <>
+          <mesh position={[0, bodyCenterY + 0.05, bodyScale[2] * 0.92]} castShadow>
+            <cylinderGeometry args={[0.11, 0.12, 0.1, 16]} />
+            <meshStandardMaterial color={accentColor} roughness={0.62} />
+          </mesh>
+
+          {[-1, 1].map((x) => (
+            <mesh key={`pig-nostril-${x}`} position={[x * 0.04, bodyCenterY + 0.05, bodyScale[2] * 0.98]}>
+              <sphereGeometry args={[0.013, 8, 8]} />
+              <meshStandardMaterial color="#7f1d1d" roughness={0.5} />
+            </mesh>
+          ))}
+
+          {[-1, 1].map((x) => (
+            <mesh key={`pig-ear-${x}`} position={[x * 0.12, bodyCenterY + 0.24, bodyScale[2] * 0.62]} rotation={[0.2, x * 0.55, x * 0.2]} castShadow>
+              <coneGeometry args={[0.07, 0.16, 5]} />
+              <meshStandardMaterial color="#f9a8d4" roughness={0.68} />
+            </mesh>
+          ))}
+
+          <mesh position={[0, bodyCenterY + 0.02, -bodyScale[2] * 0.86]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <torusGeometry args={[0.08, 0.02, 10, 16]} />
+            <meshStandardMaterial color="#ec4899" roughness={0.55} />
+          </mesh>
+        </>
+      ) : null}
+
+      {type === 'cow' ? (
+        <>
+          <mesh position={[0, bodyCenterY + 0.02, bodyScale[2] * 0.98]} castShadow>
+            <boxGeometry args={[0.32, 0.2, 0.14]} />
+            <meshStandardMaterial color="#f8fafc" roughness={0.72} />
+          </mesh>
+
+          {[-1, 1].map((x) => (
+            <mesh key={`cow-horn-${x}`} position={[x * 0.13, bodyCenterY + 0.28, bodyScale[2] * 0.56]} rotation={[0.1, x * 0.45, x * 0.25]} castShadow>
+              <coneGeometry args={[0.05, 0.16, 6]} />
+              <meshStandardMaterial color="#fde68a" roughness={0.58} />
+            </mesh>
+          ))}
+
+          {[[-0.2, 0.08, -0.05], [0.22, -0.03, 0.14], [0.04, 0.12, -0.28]].map(([x, y, z], index) => (
+            <mesh key={`cow-spot-${index}`} position={[x, bodyCenterY + y, z]} scale={[1.1, 0.65, 1.25]} castShadow>
+              <sphereGeometry args={[0.14, 12, 12]} />
+              <meshStandardMaterial color="#334155" roughness={0.9} />
+            </mesh>
+          ))}
+
+          <mesh position={[0, bodyCenterY - bodyScale[1] * 0.64, 0.05]} scale={[1.5, 1, 1.25]} castShadow>
+            <sphereGeometry args={[0.08, 10, 10]} />
+            <meshStandardMaterial color="#fda4af" roughness={0.65} />
+          </mesh>
+
+          <mesh position={[0, bodyCenterY + 0.18, -bodyScale[2] * 0.95]} rotation={[0.75, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.02, 0.028, 0.42, 8]} />
+            <meshStandardMaterial color="#374151" roughness={0.78} />
+          </mesh>
+          <mesh position={[0, bodyCenterY + 0.03, -bodyScale[2] * 1.06]} castShadow>
+            <sphereGeometry args={[0.04, 10, 10]} />
+            <meshStandardMaterial color="#1f2937" roughness={0.88} />
+          </mesh>
+        </>
+      ) : null}
+
+      <mesh position={[0, bodyCenterY + bodyScale[1] * 0.98, bodyScale[2] * 0.48]} castShadow>
+        <sphereGeometry args={[headRadius * 0.32, 10, 10]} />
+        <meshStandardMaterial color={bodyColor} roughness={0.75} />
+      </mesh>
     </group>
   );
 }
@@ -648,33 +798,84 @@ function BlossomCrown({
 }
 
 function ConeCrown({ plantHeight, color }: { plantHeight: number; color: string }) {
+  const budOffsets: [number, number, number, number][] = [
+    [0, 0.36, 0, 1],
+    [0.18, 0.22, 0.12, 0.82],
+    [-0.16, 0.24, -0.1, 0.78],
+  ];
+
   return (
-    <group position={[0, plantHeight, 0]}>
-      {[0, 1, 2].map((layer) => (
-        <mesh key={`cone-layer-${layer}`} position={[0, 0.32 + layer * 0.38, 0]} castShadow>
-          <coneGeometry args={[0.44 - layer * 0.1, 0.66, 10]} />
-          <meshStandardMaterial color={color} roughness={0.72} />
-        </mesh>
+    <group position={[0, plantHeight + 0.04, 0]}>
+      {budOffsets.map(([x, y, z, scale], budIndex) => (
+        <group key={`tulip-bud-${budIndex}`} position={[x, y, z]}>
+          <mesh castShadow>
+            <sphereGeometry args={[0.09 * scale, 14, 14]} />
+            <meshStandardMaterial color="#fef08a" roughness={0.58} />
+          </mesh>
+
+          {Array.from({ length: 5 }).map((_, petalIndex) => {
+            const angle = (petalIndex / 5) * Math.PI * 2;
+            return (
+              <mesh
+                key={`tulip-petal-${budIndex}-${petalIndex}`}
+                position={[Math.cos(angle) * 0.09 * scale, 0.02 * scale, Math.sin(angle) * 0.09 * scale]}
+                rotation={[0.2, angle, 0]}
+                castShadow
+              >
+                <planeGeometry args={[0.14 * scale, 0.22 * scale]} />
+                <meshStandardMaterial color={color} transparent opacity={0.96} roughness={0.48} side={THREE.DoubleSide} />
+              </mesh>
+            );
+          })}
+        </group>
       ))}
     </group>
   );
 }
 
-function ClusterCrown({ plantHeight, color }: { plantHeight: number; color: string }) {
-  const offsets: [number, number, number][] = [
-    [0, 0.42, 0],
-    [0.24, 0.3, 0.1],
-    [-0.22, 0.33, -0.08],
-    [0.06, 0.56, -0.2],
+function ClusterCrown({
+  plantHeight,
+  color,
+  bloomTexture,
+  petals,
+}: {
+  plantHeight: number;
+  color: string;
+  bloomTexture: THREE.Texture;
+  petals: number;
+}) {
+  const offsets: [number, number, number, string][] = [
+    [0, 0.42, 0, color],
+    [0.24, 0.28, 0.12, '#f472b6'],
+    [-0.2, 0.31, -0.06, '#fb7185'],
+    [0.08, 0.54, -0.2, '#f59e0b'],
+    [-0.12, 0.48, 0.18, '#a3e635'],
   ];
 
   return (
-    <group position={[0, plantHeight, 0]}>
-      {offsets.map((offset, index) => (
-        <mesh key={`cluster-${index}`} position={offset} castShadow>
-          <sphereGeometry args={[0.22 + index * 0.02, 14, 14]} />
-          <meshStandardMaterial color={color} roughness={0.68} />
-        </mesh>
+    <group position={[0, plantHeight + 0.02, 0]}>
+      {offsets.map(([x, y, z, bloomColor], index) => (
+        <group key={`meadow-${index}`} position={[x, y, z]}>
+          <mesh castShadow>
+            <sphereGeometry args={[0.06, 10, 10]} />
+            <meshStandardMaterial color="#fef08a" roughness={0.52} />
+          </mesh>
+
+          {Array.from({ length: 5 + ((petals + index) % 3) }).map((_, petalIndex, arr) => {
+            const angle = (petalIndex / arr.length) * Math.PI * 2;
+            return (
+              <mesh
+                key={`meadow-petal-${index}-${petalIndex}`}
+                position={[Math.cos(angle) * 0.12, 0.01, Math.sin(angle) * 0.12]}
+                rotation={[-Math.PI / 2, 0, -angle]}
+                castShadow
+              >
+                <planeGeometry args={[0.13, 0.13]} />
+                <meshStandardMaterial map={bloomTexture} color={bloomColor} transparent alphaTest={0.16} roughness={0.5} />
+              </mesh>
+            );
+          })}
+        </group>
       ))}
     </group>
   );
@@ -702,7 +903,6 @@ function ProjectPlant({
   const languageColor = colorForLanguage(language);
   const variant = variantForProject(project, language);
   const petals = 7 + (stableHash(project.name) % 6);
-  const fruitCount = Math.min(5, 1 + Math.floor(Math.max(0, project.stars) / 3));
 
   useFrame((state, delta) => {
     if (!groupRef.current) return;
@@ -740,24 +940,21 @@ function ProjectPlant({
         <meshStandardMaterial color="#15803d" roughness={0.85} />
       </mesh>
 
+      {[-1, 1].map((side, index) => (
+        <mesh
+          key={`leaf-${index}`}
+          position={[side * 0.12, plantHeight * (0.36 + index * 0.16), 0.04 - index * 0.08]}
+          rotation={[0.2, side * 0.7, side * (0.9 - index * 0.25)]}
+          castShadow
+        >
+          <coneGeometry args={[0.07, 0.3, 7]} />
+          <meshStandardMaterial color="#22c55e" roughness={0.7} />
+        </mesh>
+      ))}
+
       {variant === 0 ? <BlossomCrown plantHeight={plantHeight} color={languageColor} bloomTexture={textures.bloomSprite} petals={petals} /> : null}
       {variant === 1 ? <ConeCrown plantHeight={plantHeight} color={languageColor} /> : null}
-      {variant === 2 ? <ClusterCrown plantHeight={plantHeight} color={languageColor} /> : null}
-
-      {Array.from({ length: fruitCount }).map((_, index) => {
-        const angle = (index / fruitCount) * Math.PI * 2;
-        const radius = 0.14 + crownScale * 0.28;
-        return (
-          <mesh
-            key={`fruit-${index}`}
-            position={[Math.cos(angle) * radius, plantHeight + 0.22 + (index % 2) * 0.12, Math.sin(angle) * radius]}
-            castShadow
-          >
-            <sphereGeometry args={[0.045, 10, 10]} />
-            <meshStandardMaterial color="#f97316" roughness={0.52} />
-          </mesh>
-        );
-      })}
+      {variant === 2 ? <ClusterCrown plantHeight={plantHeight} color={languageColor} bloomTexture={textures.bloomSprite} petals={petals} /> : null}
 
       {isHovered ? (
         <group position={[0, plantHeight + crownScale + 0.62, 0]}>
@@ -792,9 +989,13 @@ function FarmFieldBillboard({
   const plankCount = 5;
   const boardWidth = 3.4;
   const boardHeight = 2.15;
+  
+  // Increase this value to move the board higher
+  const boardVerticalOffset = 1; 
 
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
+      {/* --- STATIONARY POSTS/HANDLES --- */}
       <mesh position={[0, -0.72, 0]} castShadow>
         <cylinderGeometry args={[0.15, 0.18, 1.52, 12]} />
         <meshStandardMaterial color="#bc7a46" roughness={0.75} />
@@ -805,63 +1006,73 @@ function FarmFieldBillboard({
         <meshStandardMaterial color="#8b5a2b" roughness={0.78} />
       </mesh>
 
-      <mesh position={[0, boardHeight / 2 + 0.22, 0]} castShadow>
-        <cylinderGeometry args={[0.09, 0.09, 0.42, 10]} />
-        <meshStandardMaterial color="#d3a273" roughness={0.68} />
-      </mesh>
-
-      <mesh position={[0, 0.02, 0]} castShadow>
-        <boxGeometry args={[boardWidth, boardHeight, 0.14]} />
-        <meshStandardMaterial color="#deb58c" roughness={0.72} />
-      </mesh>
-
-      {Array.from({ length: plankCount - 1 }).map((_, index) => {
-        const y = 0.02 - boardHeight / 2 + ((index + 1) * boardHeight) / plankCount;
-
-        return (
-          <group key={`board-seam-${index}`}>
-            <mesh position={[0, y, 0.075]}>
-              <boxGeometry args={[boardWidth - 0.14, 0.02, 0.01]} />
-              <meshStandardMaterial color="#a66b3d" roughness={0.84} />
-            </mesh>
-            <mesh position={[0, y, -0.075]}>
-              <boxGeometry args={[boardWidth - 0.14, 0.02, 0.01]} />
-              <meshStandardMaterial color="#a66b3d" roughness={0.84} />
-            </mesh>
-          </group>
-        );
-      })}
-
-      <mesh position={[0, -0.05, 0.08]}>
-        <planeGeometry args={[boardWidth - 0.5, boardHeight - 0.55]} />
-        <meshStandardMaterial color="#f8efe1" roughness={0.94} />
-      </mesh>
-
-      {[
-        [-boardWidth * 0.34, boardHeight * 0.34],
-        [boardWidth * 0.29, -boardHeight * 0.28],
-      ].map(([x, y], index) => (
-        <mesh key={`board-bolt-${index}`} position={[x, y + 0.02, 0.09]} castShadow>
-          <sphereGeometry args={[0.04, 10, 10]} />
-          <meshStandardMaterial color="#9a5f33" roughness={0.45} metalness={0.22} />
+      {/* --- MOVABLE BOARD ASSEMBLY --- */}
+      {/* We wrap everything that belongs to the "Sign" in a group and apply the offset */}
+      <group position={[0, boardVerticalOffset, 0]}>
+        
+        {/* Top decorative peg */}
+        <mesh position={[0, boardHeight / 2 + 0.22, 0]} castShadow>
+          <cylinderGeometry args={[0.09, 0.09, 0.42, 10]} />
+          <meshStandardMaterial color="#d3a273" roughness={0.68} />
         </mesh>
-      ))}
 
-      <Text position={[0, 0.62, 0.1]} fontSize={0.2} color="#1f2937" anchorX="center" anchorY="middle" maxWidth={2.8}>
-        {`${language.toUpperCase()} PROJECTS`}
-      </Text>
-      <Text
-        position={[0, -0.18, 0.1]}
-        fontSize={0.11}
-        color="#334155"
-        anchorX="center"
-        anchorY="middle"
-        maxWidth={2.66}
-        lineHeight={1.2}
-        textAlign="left"
-      >
-        {projectBoardText}
-      </Text>
+        {/* Main Wood Board */}
+        <mesh position={[0, 0.02, 0]} castShadow>
+          <boxGeometry args={[boardWidth, boardHeight, 0.14]} />
+          <meshStandardMaterial color="#deb58c" roughness={0.72} />
+        </mesh>
+
+        {/* Wood Seams */}
+        {Array.from({ length: plankCount - 1 }).map((_, index) => {
+          const y = 0.02 - boardHeight / 2 + ((index + 1) * boardHeight) / plankCount;
+          return (
+            <group key={`board-seam-${index}`}>
+              <mesh position={[0, y, 0.075]}>
+                <boxGeometry args={[boardWidth - 0.14, 0.02, 0.01]} />
+                <meshStandardMaterial color="#a66b3d" roughness={0.84} />
+              </mesh>
+              <mesh position={[0, y, -0.075]}>
+                <boxGeometry args={[boardWidth - 0.14, 0.02, 0.01]} />
+                <meshStandardMaterial color="#a66b3d" roughness={0.84} />
+              </mesh>
+            </group>
+          );
+        })}
+
+        {/* Paper Background */}
+        <mesh position={[0, -0.05, 0.08]}>
+          <planeGeometry args={[boardWidth - 0.5, boardHeight - 0.55]} />
+          <meshStandardMaterial color="#f8efe1" roughness={0.94} />
+        </mesh>
+
+        {/* Decorative Bolts */}
+        {[
+          [-boardWidth * 0.34, boardHeight * 0.34],
+          [boardWidth * 0.29, -boardHeight * 0.28],
+        ].map(([x, y], index) => (
+          <mesh key={`board-bolt-${index}`} position={[x, y + 0.02, 0.09]} castShadow>
+            <sphereGeometry args={[0.04, 10, 10]} />
+            <meshStandardMaterial color="#9a5f33" roughness={0.45} metalness={0.22} />
+          </mesh>
+        ))}
+
+        {/* Text Content */}
+        <Text position={[0, 0.62, 0.1]} fontSize={0.2} color="#1f2937" anchorX="center" anchorY="middle" maxWidth={2.8}>
+          {`${language.toUpperCase()} PROJECTS`}
+        </Text>
+        <Text
+          position={[0, -0.18, 0.1]}
+          fontSize={0.11}
+          color="#334155"
+          anchorX="center"
+          anchorY="middle"
+          maxWidth={2.66}
+          lineHeight={1.2}
+          textAlign="left"
+        >
+          {projectBoardText}
+        </Text>
+      </group>
     </group>
   );
 }
@@ -933,20 +1144,6 @@ export function LanguageField({
         );
       })}
 
-      {[0.62, -0.62].map((x, index) => (
-        <mesh key={`field-wood-edge-x-${index}`} position={[x * (fieldSize / 2), 0.14, 0]} castShadow>
-          <boxGeometry args={[0.25, 0.36, fieldSize - 0.6]} />
-          <meshStandardMaterial map={textures.wood} color="#8b5a2b" roughness={0.86} />
-        </mesh>
-      ))}
-
-      {[0.62, -0.62].map((z, index) => (
-        <mesh key={`field-wood-edge-z-${index}`} position={[0, 0.14, z * (fieldSize / 2)]} castShadow>
-          <boxGeometry args={[fieldSize - 0.6, 0.36, 0.25]} />
-          <meshStandardMaterial map={textures.wood} color="#8b5a2b" roughness={0.86} />
-        </mesh>
-      ))}
-
       <Text position={[0, 0.32, -fieldSize * 0.53]} fontSize={0.26} color="#064e3b" anchorX="center" anchorY="middle">
         {`${language.toUpperCase()} FIELD`}
       </Text>
@@ -956,7 +1153,7 @@ export function LanguageField({
       </Text>
 
       <FarmFieldBillboard
-        position={[boardOffsetX, 1.18, boardOffsetZ]}
+        position={[boardOffsetX+2, 1.38, boardOffsetZ-2]}
         rotationY={billboardRotation}
         language={language}
         projectBoardText={projectBoardText}
