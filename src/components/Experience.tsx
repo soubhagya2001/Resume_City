@@ -15,6 +15,7 @@ interface ExperienceProps {
   cameraMode: 'firstPerson' | 'thirdPerson' | 'topDown';
   environmentMode: EnvironmentMode;
   worldMode: WorldMode;
+  githubUsername: string;
   onEnterProjectFarm: () => void;
   onReturnToCity: () => void;
 }
@@ -34,6 +35,7 @@ export function Experience({
   cameraMode,
   environmentMode,
   worldMode,
+  githubUsername,
   onEnterProjectFarm,
   onReturnToCity,
 }: ExperienceProps) {
@@ -78,7 +80,7 @@ export function Experience({
               ))}
             </>
           ) : (
-            <ProjectFarmWorld githubUsername="soubhagya2001" onReturnToCity={onReturnToCity} />
+            <ProjectFarmWorld githubUsername={githubUsername} onReturnToCity={onReturnToCity} />
           )}
         </Physics>
       </Canvas>

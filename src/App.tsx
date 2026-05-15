@@ -18,8 +18,10 @@ import {
 import { ScrollArea } from './components/ui/scroll-area';
 import { motion, AnimatePresence } from 'motion/react';
 import { useGameStore } from './store';
+import { prefetchGithubProjects } from './components/project-farm/githubProjects';
 
 const RIDE_DISTANCE = 6;
+const FARM_GITHUB_USERNAME = 'soubhagya2001';
 
 export default function App() {
   const [selectedSection, setSelectedSection] = useState<ResumeSection | null>(null);
@@ -37,6 +39,7 @@ export default function App() {
   const settingsPanelRef = useRef<HTMLDivElement | null>(null);
   const worldSwitchStartTimerRef = useRef<number | null>(null);
   const worldSwitchEndTimerRef = useRef<number | null>(null);
+  const worldTransitionTokenRef = useRef(0);
   
   const [progress, setProgress] = useState(0);
   
@@ -61,6 +64,12 @@ export default function App() {
     }, interval);
 
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    void prefetchGithubProjects(FARM_GITHUB_USERNAME).catch(() => {
+      // Best-effort prefetch; farm scene still has fallback loading behavior.
+    });
   }, []);
 
   useEffect(() => {
@@ -91,6 +100,23 @@ export default function App() {
       worldSwitchEndTimerRef.current = null;
     }
   };
+
+  const waitForPromiseOrTimeout = <T,>(promise: Promise<T>, timeoutMs: number) =>
+    new Promise<T | null>((resolve) => {
+      const timeoutId = window.setTimeout(() => {
+        resolve(null);
+      }, timeoutMs);
+
+      promise
+        .then((result) => {
+          window.clearTimeout(timeoutId);
+          resolve(result);
+        })
+        .catch(() => {
+          window.clearTimeout(timeoutId);
+          resolve(null);
+        });
+    });
 
   useEffect(() => {
     return () => {
@@ -183,18 +209,32 @@ export default function App() {
     if (targetMode === worldMode) return;
 
     clearWorldTransitionTimers();
+    const transitionToken = worldTransitionTokenRef.current + 1;
+    worldTransitionTokenRef.current = transitionToken;
     setIsWorldTransitioning(true);
     setWorldTransitionTarget(targetMode);
 
+    const prefetchTask =
+      targetMode === 'project-farm'
+        ? waitForPromiseOrTimeout(prefetchGithubProjects(FARM_GITHUB_USERNAME), 7000)
+        : Promise.resolve(null);
+
     worldSwitchStartTimerRef.current = window.setTimeout(() => {
-      setWorldMode(targetMode);
       worldSwitchStartTimerRef.current = null;
 
-      worldSwitchEndTimerRef.current = window.setTimeout(() => {
-        setIsWorldTransitioning(false);
-        setWorldTransitionTarget(null);
-        worldSwitchEndTimerRef.current = null;
-      }, 950);
+      void prefetchTask.finally(() => {
+        if (worldTransitionTokenRef.current !== transitionToken) return;
+
+        setWorldMode(targetMode);
+
+        worldSwitchEndTimerRef.current = window.setTimeout(() => {
+          if (worldTransitionTokenRef.current !== transitionToken) return;
+
+          setIsWorldTransitioning(false);
+          setWorldTransitionTarget(null);
+          worldSwitchEndTimerRef.current = null;
+        }, 950);
+      });
     }, 120);
   };
 
@@ -229,6 +269,7 @@ export default function App() {
         cameraMode={cameraMode}
         environmentMode={environmentMode}
         worldMode={worldMode}
+        githubUsername={FARM_GITHUB_USERNAME}
         onEnterProjectFarm={handleEnterProjectFarm}
         onReturnToCity={handleReturnToCity}
       />

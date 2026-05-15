@@ -3,7 +3,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { resumeProfile } from '../../data/resumeData';
-import { fetchGithubProjects } from './githubProjects';
+import { fetchGithubProjects, getCachedGithubProjects } from './githubProjects';
 import {
   AnimalHut,
   FarmAnimal,
@@ -75,13 +75,24 @@ export function ProjectFarmWorld({
   githubUsername: string;
   onReturnToCity: () => void;
 }) {
-  const [projects, setProjects] = useState<GithubProjectInfo[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const initialCachedProjects = getCachedGithubProjects(githubUsername);
+  const [projects, setProjects] = useState<GithubProjectInfo[]>(initialCachedProjects ?? []);
+  const [isLoading, setIsLoading] = useState(initialCachedProjects === null);
   const [error, setError] = useState<string | null>(null);
   const grassTexture = useTexture('https://threejs.org/examples/textures/terrain/grasslight-big.jpg');
 
   useEffect(() => {
     let cancelled = false;
+
+    const availableFromPrefetch = getCachedGithubProjects(githubUsername);
+    if (availableFromPrefetch !== null) {
+      setProjects(availableFromPrefetch);
+      setIsLoading(false);
+      setError(null);
+      return () => {
+        cancelled = true;
+      };
+    }
 
     async function loadProjects() {
       try {

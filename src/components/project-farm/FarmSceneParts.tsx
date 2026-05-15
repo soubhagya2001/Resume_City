@@ -78,7 +78,7 @@ function hashRatio(seed: string) {
 }
 
 function variantForProject(project: GithubProjectInfo, language: string) {
-  return stableHash(`${project.id}-${project.name}-${language}`) % 3;
+  return stableHash(`${project.id}-${project.name}-${language}`) % 5;
 }
 
 function yawTowardsTarget(fromX: number, fromZ: number, targetX: number, targetZ: number) {
@@ -1204,6 +1204,283 @@ function ClusterCrown({
   );
 }
 
+function DaisyCrown({
+  plantHeight,
+  bloomTexture,
+  seed,
+  accentColor,
+}: {
+  plantHeight: number;
+  bloomTexture: THREE.Texture;
+  seed: string;
+  accentColor: string;
+}) {
+  const outerPetalCount = 12 + (stableHash(`${seed}-daisy-outer-count`) % 8);
+  const innerPetalCount = 8 + (stableHash(`${seed}-daisy-inner-count`) % 6);
+  const calyxLeafCount = 5 + (stableHash(`${seed}-daisy-calyx-count`) % 3);
+
+  return (
+    <group position={[0, plantHeight + 0.2, 0]}>
+      <mesh position={[0, -0.03, 0]} castShadow>
+        <sphereGeometry args={[0.16, 16, 12]} />
+        <meshStandardMaterial color="#166534" roughness={0.72} />
+      </mesh>
+
+      {Array.from({ length: calyxLeafCount }).map((_, index) => {
+        const angle = (index / calyxLeafCount) * Math.PI * 2;
+        const scale = 0.84 + hashRatio(`${seed}-daisy-calyx-scale-${index}`) * 0.45;
+        const tipLift = 0.1 + hashRatio(`${seed}-daisy-calyx-lift-${index}`) * 0.06;
+        return (
+          <group key={`daisy-calyx-${index}`} rotation={[0, angle, 0]}>
+            <mesh
+              position={[0, -0.01, 0.18 * scale]}
+              rotation={[0.8 + tipLift, 0, 0]}
+              scale={[1, 1.2, 1]}
+              castShadow
+            >
+              <coneGeometry args={[0.05 * scale, 0.22 * scale, 6]} />
+              <meshStandardMaterial color="#15803d" roughness={0.7} />
+            </mesh>
+          </group>
+        );
+      })}
+
+      {Array.from({ length: outerPetalCount }).map((_, index) => {
+        const angle = (index / outerPetalCount) * Math.PI * 2;
+        const radius = 0.33 + (hashRatio(`${seed}-daisy-outer-radius-${index}`) - 0.5) * 0.09;
+        const lift = 0.02 + (hashRatio(`${seed}-daisy-outer-lift-${index}`) - 0.5) * 0.02;
+        const pitch = 0.1 + hashRatio(`${seed}-daisy-outer-pitch-${index}`) * 0.12;
+        const roll = (hashRatio(`${seed}-daisy-outer-roll-${index}`) - 0.5) * 0.3;
+
+        return (
+          <group key={`daisy-outer-${index}`} rotation={[0, angle, 0]}>
+            <mesh position={[0, lift, radius]} rotation={[Math.PI / 2 - pitch, 0, roll]} castShadow>
+              <planeGeometry args={[0.12, 0.36]} />
+              <meshStandardMaterial
+                map={bloomTexture}
+                color="#f8fafc"
+                transparent
+                alphaTest={0.12}
+                roughness={0.42}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+          </group>
+        );
+      })}
+
+      {Array.from({ length: innerPetalCount }).map((_, index) => {
+        const angle = (index / innerPetalCount) * Math.PI * 2 + Math.PI / innerPetalCount;
+        const radius = 0.22 + (hashRatio(`${seed}-daisy-inner-radius-${index}`) - 0.5) * 0.06;
+        const lift = 0.055 + (hashRatio(`${seed}-daisy-inner-lift-${index}`) - 0.5) * 0.02;
+        const pitch = 0.06 + hashRatio(`${seed}-daisy-inner-pitch-${index}`) * 0.14;
+
+        return (
+          <group key={`daisy-inner-${index}`} rotation={[0, angle, 0]}>
+            <mesh position={[0, lift, radius]} rotation={[Math.PI / 2 - pitch, 0, 0]} castShadow>
+              <planeGeometry args={[0.09, 0.26]} />
+              <meshStandardMaterial
+                map={bloomTexture}
+                color="#fffbeb"
+                transparent
+                alphaTest={0.12}
+                roughness={0.44}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+          </group>
+        );
+      })}
+
+      <mesh position={[0, 0.06, 0]} castShadow>
+        <sphereGeometry args={[0.17, 18, 16]} />
+        <meshStandardMaterial color="#facc15" roughness={0.54} metalness={0.03} />
+      </mesh>
+
+      <mesh position={[0, 0.07, 0.01]} castShadow>
+        <sphereGeometry args={[0.095, 14, 12]} />
+        <meshStandardMaterial color={accentColor} roughness={0.48} metalness={0.04} />
+      </mesh>
+    </group>
+  );
+}
+
+function CurvedStem({
+  plantHeight,
+  seed,
+  radiusBottom,
+  radiusTop,
+  stemColor,
+  includeThorns = false,
+  thornColor = '#14532d',
+}: {
+  plantHeight: number;
+  seed: string;
+  radiusBottom: number;
+  radiusTop: number;
+  stemColor: string;
+  includeThorns?: boolean;
+  thornColor?: string;
+}) {
+  const segments = useMemo(() => {
+    const segmentCount = 11;
+    const upVector = new THREE.Vector3(0, 1, 0);
+    const swayPhase = hashRatio(`${seed}-stem-phase`) * Math.PI * 2;
+    const bendBase = THREE.MathUtils.clamp(radiusBottom * 1.05, 0.024, 0.085);
+    const swayX = bendBase * (0.7 + hashRatio(`${seed}-stem-x`) * 0.8);
+    const swayZ = bendBase * (0.65 + hashRatio(`${seed}-stem-z`) * 0.75);
+    const frequency = 1.1 + hashRatio(`${seed}-stem-freq`) * 0.7;
+
+    const pointAt = (t: number) => {
+      const growth = 0.22 + t * 0.78;
+      const x = Math.sin(t * Math.PI * frequency + swayPhase) * swayX * growth;
+      const z = Math.cos(t * Math.PI * (frequency + 0.35) + swayPhase * 0.8) * swayZ * growth;
+      const y = t * plantHeight;
+      return new THREE.Vector3(x, y, z);
+    };
+
+    return Array.from({ length: segmentCount }).map((_, index) => {
+      const t0 = index / segmentCount;
+      const t1 = (index + 1) / segmentCount;
+      const p0 = pointAt(t0);
+      const p1 = pointAt(t1);
+      const center = p0.clone().add(p1).multiplyScalar(0.5);
+      const direction = p1.clone().sub(p0).normalize();
+      const quaternion = new THREE.Quaternion().setFromUnitVectors(upVector, direction);
+      const length = p0.distanceTo(p1);
+      const taper = Math.max(0.0035, (radiusBottom - radiusTop) * 0.9);
+      const segmentRadiusBottom = radiusBottom - t0 * taper;
+      const segmentRadiusTop = radiusBottom - t1 * taper;
+
+      return {
+        key: `${seed}-stem-${index}`,
+        position: [center.x, center.y, center.z] as [number, number, number],
+        quaternion,
+        length,
+        radiusBottom: Math.max(radiusTop, segmentRadiusBottom),
+        radiusTop: Math.max(radiusTop * 0.95, segmentRadiusTop),
+      };
+    });
+  }, [plantHeight, radiusBottom, radiusTop, seed]);
+
+  const thorns = useMemo(
+    () => {
+      if (!includeThorns) return [];
+
+      return segments
+        .filter((_, index) => index > 1 && index < segments.length - 2 && index % 2 === 0)
+        .map((segment, index) => {
+          const angle = hashRatio(`${seed}-thorn-angle-${index}`) * Math.PI * 2;
+          const localOffset = new THREE.Vector3(Math.cos(angle) * 0.03, 0, Math.sin(angle) * 0.03);
+          const worldOffset = localOffset.clone().applyQuaternion(segment.quaternion);
+          const direction = worldOffset.clone().normalize();
+          const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+
+          return {
+            key: `${seed}-thorn-${index}`,
+            position: [
+              segment.position[0] + worldOffset.x,
+              segment.position[1] + worldOffset.y,
+              segment.position[2] + worldOffset.z,
+            ] as [number, number, number],
+            quaternion,
+            size: 0.82 + hashRatio(`${seed}-thorn-size-${index}`) * 0.3,
+          };
+        });
+    },
+    [includeThorns, seed, segments],
+  );
+
+  return (
+    <group>
+      {segments.map((segment) => (
+        <mesh key={segment.key} position={segment.position} quaternion={segment.quaternion} castShadow>
+          <cylinderGeometry args={[segment.radiusTop, segment.radiusBottom, segment.length, 10, 1]} />
+          <meshStandardMaterial color={stemColor} roughness={0.78} />
+        </mesh>
+      ))}
+
+      {thorns.map((thorn) => (
+        <mesh key={thorn.key} position={thorn.position} quaternion={thorn.quaternion} scale={thorn.size} castShadow>
+          <coneGeometry args={[0.015, 0.075, 6]} />
+          <meshStandardMaterial color={thornColor} roughness={0.8} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function RoseCrown({
+  plantHeight,
+  color,
+  bloomTexture,
+  seed,
+}: {
+  plantHeight: number;
+  color: string;
+  bloomTexture: THREE.Texture;
+  seed: string;
+}) {
+  const palette = useMemo(() => {
+    const base = new THREE.Color(color);
+    return {
+      inner: base.clone().offsetHSL(-0.02, 0.1, -0.16).getStyle(),
+      middle: base.clone().offsetHSL(0, 0.07, -0.04).getStyle(),
+      outer: base.clone().offsetHSL(0.02, 0.02, 0.12).getStyle(),
+    };
+  }, [color]);
+
+  const rings = [
+    { key: 'inner', count: 6, radius: 0.09, y: 0.08, width: 0.09, height: 0.2, pitch: 0.36, petalColor: palette.inner },
+    { key: 'middle', count: 9, radius: 0.16, y: 0.1, width: 0.11, height: 0.26, pitch: 0.53, petalColor: palette.middle },
+    { key: 'outer', count: 13, radius: 0.23, y: 0.08, width: 0.13, height: 0.31, pitch: 0.67, petalColor: palette.outer },
+  ];
+
+  return (
+    <group position={[0, plantHeight + 0.14, 0]}>
+      <mesh position={[0, -0.05, 0]} castShadow>
+        <sphereGeometry args={[0.08, 14, 12]} />
+        <meshStandardMaterial color="#166534" roughness={0.72} />
+      </mesh>
+
+      {rings.map((ring) =>
+        Array.from({ length: ring.count }).map((_, index) => {
+          const angle = (index / ring.count) * Math.PI * 2 + hashRatio(`${seed}-rose-${ring.key}-angle-${index}`) * 0.18;
+          const radial = ring.radius + (hashRatio(`${seed}-rose-${ring.key}-rad-${index}`) - 0.5) * 0.03;
+          const y = ring.y + (hashRatio(`${seed}-rose-${ring.key}-y-${index}`) - 0.5) * 0.03;
+          const roll = (hashRatio(`${seed}-rose-${ring.key}-roll-${index}`) - 0.5) * 0.34;
+
+          return (
+            <group key={`rose-${ring.key}-${index}`} rotation={[0, angle, 0]} position={[0, y, 0]}>
+              <mesh rotation={[Math.PI / 2 - ring.pitch, 0, roll]} position={[0, 0, radial]} castShadow>
+                <planeGeometry args={[ring.width, ring.height]} />
+                <meshStandardMaterial
+                  map={bloomTexture}
+                  color={ring.petalColor}
+                  transparent
+                  alphaTest={0.11}
+                  roughness={0.42}
+                  side={THREE.DoubleSide}
+                />
+              </mesh>
+            </group>
+          );
+        }),
+      )}
+
+      <mesh position={[0, 0.13, 0]} castShadow>
+        <sphereGeometry args={[0.085, 16, 14]} />
+        <meshStandardMaterial color={palette.inner} roughness={0.45} metalness={0.02} />
+      </mesh>
+
+      <mesh position={[0, 0.19, 0.005]} castShadow>
+        <sphereGeometry args={[0.045, 14, 12]} />
+        <meshStandardMaterial color={palette.outer} roughness={0.4} metalness={0.03} />
+      </mesh>
+    </group>
+  );
+}
+
 function ProjectPlant({
   position,
   project,
@@ -1222,11 +1499,16 @@ function ProjectPlant({
   const textures = useFarmTextures();
 
   const plantHeight = normalizePlantHeight(project.commitCount, minCommit, maxCommit);
-  const crownScale = 0.34 + plantHeight * 0.1;
-  const languageColor = colorForLanguage(language);
   const variant = variantForProject(project, language);
+  const isDaisyVariant = variant === 3;
+  const isRoseVariant = variant === 4;
+  const crownScale = (isRoseVariant ? 0.46 : 0.34) + plantHeight * 0.1;
+  const languageColor = colorForLanguage(language);
   const petals = 7 + (stableHash(project.name) % 6);
   const flowerSeed = `${project.id}-${language}-${project.name}`;
+  const stemRadiusBottom = isRoseVariant ? 0.032 : isDaisyVariant ? 0.05 : 0.078;
+  const stemRadiusTop = isRoseVariant ? 0.018 : isDaisyVariant ? 0.03 : 0.052;
+  const stemColor = isRoseVariant ? '#15803d' : isDaisyVariant ? '#16a34a' : '#15803d';
   const groundBlossoms = useMemo(
     () =>
       Array.from({ length: 4 }).map((_, index) => {
@@ -1250,8 +1532,11 @@ function ProjectPlant({
 
     groupRef.current.rotation.z = Math.sin(state.clock.elapsedTime * 1.4 + project.id * 0.03) * 0.03;
     const targetScale = isHovered ? 1.08 : 1;
-    const nextScale = THREE.MathUtils.lerp(groupRef.current.scale.x, targetScale, delta * 7);
-    groupRef.current.scale.set(nextScale, nextScale, nextScale);
+    const currentScale = Number.isFinite(groupRef.current.scale.x) ? groupRef.current.scale.x : 1;
+    const safeCurrentScale = THREE.MathUtils.clamp(currentScale, 0.82, 1.25);
+    const alpha = THREE.MathUtils.clamp(delta * 7, 0, 1);
+    const nextScale = THREE.MathUtils.clamp(THREE.MathUtils.lerp(safeCurrentScale, targetScale, alpha), 0.82, 1.12);
+    groupRef.current.scale.setScalar(nextScale);
   });
 
   return (
@@ -1312,22 +1597,59 @@ function ProjectPlant({
         </group>
       ))}
 
-      <mesh position={[0, plantHeight / 2, 0]} castShadow>
-        <cylinderGeometry args={[0.06, 0.08, plantHeight, 10]} />
-        <meshStandardMaterial color="#15803d" roughness={0.85} />
-      </mesh>
+      <CurvedStem
+        plantHeight={plantHeight}
+        seed={flowerSeed}
+        radiusBottom={stemRadiusBottom}
+        radiusTop={stemRadiusTop}
+        stemColor={stemColor}
+        includeThorns={isRoseVariant}
+      />
 
-      {[-1, 1].map((side, index) => (
-        <mesh
-          key={`leaf-${index}`}
-          position={[side * 0.12, plantHeight * (0.36 + index * 0.16), 0.04 - index * 0.08]}
-          rotation={[0.2, side * 0.7, side * (0.9 - index * 0.25)]}
-          castShadow
-        >
-          <coneGeometry args={[0.07, 0.3, 7]} />
-          <meshStandardMaterial color="#22c55e" roughness={0.7} />
-        </mesh>
-      ))}
+      {isRoseVariant
+        ? Array.from({ length: 6 }).map((_, index) => {
+            const side = index % 2 === 0 ? 1 : -1;
+            const tier = Math.floor(index / 2);
+            const y = plantHeight * (0.24 + tier * 0.19);
+            const spread = 0.09 + tier * 0.025;
+            const yaw = side * (0.68 + tier * 0.06);
+
+            return (
+              <group key={`rose-leaf-${index}`} position={[side * spread, y, 0]} rotation={[0, yaw, side * 0.24]}>
+                <mesh rotation={[0.34, 0, 0]} scale={[1, 1 + tier * 0.18, 1]} castShadow>
+                  <coneGeometry args={[0.055, 0.23, 8]} />
+                  <meshStandardMaterial color="#22c55e" roughness={0.68} />
+                </mesh>
+              </group>
+            );
+          })
+        : isDaisyVariant
+        ? Array.from({ length: 6 }).map((_, index) => {
+            const angle = (index / 6) * Math.PI * 2 + hashRatio(`${flowerSeed}-daisy-leaf-angle-${index}`) * 0.35;
+            const y = plantHeight * (0.22 + (index % 3) * 0.12);
+            const radius = 0.12 + hashRatio(`${flowerSeed}-daisy-leaf-radius-${index}`) * 0.04;
+            const leafScale = 0.85 + hashRatio(`${flowerSeed}-daisy-leaf-scale-${index}`) * 0.5;
+
+            return (
+              <group key={`daisy-leaf-${index}`} position={[Math.cos(angle) * radius, y, Math.sin(angle) * radius]} rotation={[0, angle, 0]}>
+                <mesh rotation={[0.48, 0, 0]} scale={[leafScale, 1, leafScale]} castShadow>
+                  <coneGeometry args={[0.06, 0.28, 7]} />
+                  <meshStandardMaterial color="#22c55e" roughness={0.68} />
+                </mesh>
+              </group>
+            );
+          })
+        : [-1, 1].map((side, index) => (
+            <mesh
+              key={`leaf-${index}`}
+              position={[side * 0.12, plantHeight * (0.36 + index * 0.16), 0.04 - index * 0.08]}
+              rotation={[0.2, side * 0.7, side * (0.9 - index * 0.25)]}
+              castShadow
+            >
+              <coneGeometry args={[0.07, 0.3, 7]} />
+              <meshStandardMaterial color="#22c55e" roughness={0.7} />
+            </mesh>
+          ))}
 
       {variant === 0 ? (
         <BlossomCrown plantHeight={plantHeight} color={languageColor} bloomTexture={textures.bloomSprite} petals={petals} seed={flowerSeed} />
@@ -1341,6 +1663,12 @@ function ProjectPlant({
           petals={petals}
           seed={flowerSeed}
         />
+      ) : null}
+      {variant === 3 ? (
+        <DaisyCrown plantHeight={plantHeight} bloomTexture={textures.bloomSprite} seed={flowerSeed} accentColor={languageColor} />
+      ) : null}
+      {variant === 4 ? (
+        <RoseCrown plantHeight={plantHeight} color={languageColor} bloomTexture={textures.bloomSprite} seed={flowerSeed} />
       ) : null}
 
       {isHovered ? (

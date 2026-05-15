@@ -23,6 +23,12 @@ const GITHUB_ACCEPT = 'application/vnd.github+json';
 const GITHUB_TOKEN = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_GITHUB_TOKEN;
 const GITHUB_FILE_CACHE_ENDPOINT = '/api/github-projects-cache';
 const GITHUB_FILE_CACHE_URL = new URL('./githubData.json', import.meta.url);
+const memoryProjectsCache = new Map<string, GithubProjectInfo[]>();
+const memoryInFlightRequests = new Map<string, Promise<GithubProjectInfo[]>>();
+
+function usernameCacheKey(username: string) {
+  return username.trim().toLowerCase();
+}
 
 function isValidProjectEntry(value: unknown): value is GithubProjectInfo {
   if (!value || typeof value !== 'object') return false;
@@ -223,7 +229,7 @@ async function fetchCommitCount(username: string, repo: string, branch: string) 
   }
 }
 
-export async function fetchGithubProjects(username: string): Promise<GithubProjectInfo[]> {
+async function loadGithubProjects(username: string): Promise<GithubProjectInfo[]> {
   const cachedProjects = await readCachedProjects(username);
   if (cachedProjects !== null) {
     return cachedProjects;
@@ -264,4 +270,39 @@ export async function fetchGithubProjects(username: string): Promise<GithubProje
   await writeCachedProjects(username, sortedProjects);
 
   return sortedProjects;
+}
+
+export function getCachedGithubProjects(username: string): GithubProjectInfo[] | null {
+  const cached = memoryProjectsCache.get(usernameCacheKey(username));
+  return cached ?? null;
+}
+
+export async function fetchGithubProjects(username: string): Promise<GithubProjectInfo[]> {
+  const key = usernameCacheKey(username);
+
+  const memoryCached = memoryProjectsCache.get(key);
+  if (memoryCached) {
+    return memoryCached;
+  }
+
+  const inFlight = memoryInFlightRequests.get(key);
+  if (inFlight) {
+    return inFlight;
+  }
+
+  const request = loadGithubProjects(username)
+    .then((projects) => {
+      memoryProjectsCache.set(key, projects);
+      return projects;
+    })
+    .finally(() => {
+      memoryInFlightRequests.delete(key);
+    });
+
+  memoryInFlightRequests.set(key, request);
+  return request;
+}
+
+export function prefetchGithubProjects(username: string) {
+  return fetchGithubProjects(username);
 }
