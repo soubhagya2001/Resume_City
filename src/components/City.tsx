@@ -44,6 +44,216 @@ type TreeInstance = {
   round: boolean;
 };
 
+type SkillCategory = 'Backend' | 'Frontend' | 'Database' | 'Utility';
+
+const skillTreeBranches: Array<{
+  title: SkillCategory;
+  angle: number;
+  height: number;
+  length: number;
+  boardOffset: [number, number, number];
+  boardTilt: number;
+  fruitColor: string;
+  fruits: Array<{ skill: string; offset: [number, number, number]; color: string }>;
+}> = [
+  {
+    title: 'Backend',
+    angle: -0.52,
+    height: 3.15,
+    length: 3.1,
+    boardOffset: [1.35, -0.8, 0],
+    boardTilt: 0.08,
+    fruitColor: '#22c55e',
+    fruits: [
+      { skill: 'Node.js', offset: [1.8, 0.34, 0.18], color: '#16a34a' },
+      { skill: 'REST API', offset: [2.4, -0.1, -0.08], color: '#4ade80' },
+      { skill: 'Postman', offset: [2.95, 0.2, 0.12], color: '#86efac' },
+    ],
+  },
+  {
+    title: 'Frontend',
+    angle: 0.18,
+    height: 2.78,
+    length: 2.7,
+    boardOffset: [1.0, -0.72, 0],
+    boardTilt: -0.05,
+    fruitColor: '#facc15',
+    fruits: [{ skill: 'JavaScript', offset: [1.9, 0.14, 0.08], color: '#fde047' }],
+  },
+  {
+    title: 'Database',
+    angle: 0.58,
+    height: 2.18,
+    length: 3.0,
+    boardOffset: [1.2, -0.76, 0],
+    boardTilt: 0.12,
+    fruitColor: '#60a5fa',
+    fruits: [
+      { skill: 'MySQL', offset: [2.0, 0.2, -0.1], color: '#93c5fd' },
+      { skill: 'MsSQL', offset: [2.58, -0.14, 0.08], color: '#cbd5e1' },
+    ],
+  },
+  {
+    title: 'Utility',
+    angle: -0.9,
+    height: 1.78,
+    length: 3.0,
+    boardOffset: [1.15, -0.74, 0],
+    boardTilt: -0.08,
+    fruitColor: '#f59e0b',
+    fruits: [
+      { skill: 'AI', offset: [1.7, 0.45, 0.12], color: '#c084fc' },
+      { skill: 'n8n', offset: [2.3, 0.12, -0.12], color: '#fbbf24' },
+      { skill: 'RAG', offset: [2.92, 0.35, 0.1], color: '#2dd4bf' },
+      { skill: 'Ignition', offset: [2.2, -0.18, 0.34], color: '#fb923c' },
+    ],
+  },
+];
+
+function SkillFruit({ skill, color, position }: { skill: string; color: string; position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh castShadow>
+        <sphereGeometry args={[0.2, 16, 16]} />
+        <meshStandardMaterial color={color} roughness={0.56} metalness={0.04} />
+      </mesh>
+      <mesh position={[0, 0.24, 0]} castShadow>
+        <cylinderGeometry args={[0.025, 0.03, 0.14, 6]} />
+        <meshStandardMaterial color="#7c4a1f" roughness={0.78} />
+      </mesh>
+      <Text position={[0, 0.48, 0]} fontSize={0.1} color="#fff7ed" anchorX="center" anchorY="bottom" outlineWidth={0.01} outlineColor="#0f172a" maxWidth={0.75}>
+        {skill}
+      </Text>
+    </group>
+  );
+}
+
+function LeafCluster({ position, color }: { position: [number, number, number]; color: string }) {
+  return (
+    <group position={position}>
+      {[[-0.08, 0.05, 0], [0.06, 0.11, 0.03], [0.1, -0.02, -0.04], [-0.02, 0.14, -0.02], [0.14, 0.02, 0.06]].map((leaf, index) => (
+        <mesh key={`leaf-${index}`} position={leaf as [number, number, number]} rotation={[0.2 + index * 0.05, index * 0.45, index * 0.18]} castShadow>
+          <coneGeometry args={[0.06, 0.18, 6]} />
+          <meshStandardMaterial color={color} roughness={0.82} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function HangingBoard({ title, offset, tilt }: { title: SkillCategory; offset: [number, number, number]; tilt: number }) {
+  return (
+    <group position={offset} rotation={[0, 0, tilt]}>
+      <mesh position={[0, 0.24, 0]} castShadow>
+        <boxGeometry args={[1.5, 0.58, 0.12]} />
+        <meshStandardMaterial color="#7c5e3a" roughness={0.88} />
+      </mesh>
+      <mesh position={[-0.56, 0.62, 0]} castShadow>
+        <cylinderGeometry args={[0.03, 0.03, 0.92, 6]} />
+        <meshStandardMaterial color="#78350f" roughness={0.84} />
+      </mesh>
+      <mesh position={[0.56, 0.62, 0]} castShadow>
+        <cylinderGeometry args={[0.03, 0.03, 0.92, 6]} />
+        <meshStandardMaterial color="#78350f" roughness={0.84} />
+      </mesh>
+      <Text position={[0, 0.3, 0.08]} fontSize={0.18} color="#fffaf0" anchorX="center" anchorY="middle" outlineWidth={0.015} outlineColor="#0f172a">
+        {title}
+      </Text>
+    </group>
+  );
+}
+
+function SkillBranchCluster({
+  title,
+  angle,
+  height,
+  length,
+  boardOffset,
+  boardTilt,
+  fruitColor,
+  fruits,
+}: (typeof skillTreeBranches)[number]) {
+  return (
+    <group position={[0, height, 0]} rotation={[0, 0, angle]}>
+      <mesh position={[length * 0.22, 0.04, 0]} rotation={[0, 0.1, 0.12]} castShadow>
+        <cylinderGeometry args={[0.14, 0.2, length * 0.46, 8]} />
+        <meshStandardMaterial color="#7c4a1f" roughness={0.94} />
+      </mesh>
+      <mesh position={[length * 0.56, -0.03, 0.03]} rotation={[0, -0.08, -0.1]} castShadow>
+        <cylinderGeometry args={[0.09, 0.14, length * 0.42, 8]} />
+        <meshStandardMaterial color="#8b5a2b" roughness={0.9} />
+      </mesh>
+      <mesh position={[length * 0.89, -0.2, 0.03]} castShadow>
+        <cylinderGeometry args={[0.05, 0.08, 0.34, 6]} />
+        <meshStandardMaterial color="#8b5a2b" roughness={0.88} />
+      </mesh>
+      <LeafCluster position={[length * 0.92, -0.05, 0.06]} color="#166534" />
+      <LeafCluster position={[length * 0.66, 0.16, -0.1]} color="#15803d" />
+      <mesh position={[length * 0.98, -0.3, 0.02]} castShadow>
+        <sphereGeometry args={[0.12, 12, 12]} />
+        <meshStandardMaterial color={fruitColor} roughness={0.62} />
+      </mesh>
+      <HangingBoard title={title} offset={[length * 0.52 + boardOffset[0], boardOffset[1], boardOffset[2]]} tilt={boardTilt} />
+      {fruits.map((fruit) => (
+        <SkillFruit key={fruit.skill} skill={fruit.skill} color={fruit.color} position={fruit.offset} />
+      ))}
+    </group>
+  );
+}
+
+function SkillsPark({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.1, 0]} receiveShadow>
+        <cylinderGeometry args={[4.2, 4.2, 0.2, 32]} />
+        <meshStandardMaterial color="#334155" roughness={0.8} />
+      </mesh>
+      <mesh position={[0, 0.11, 0]} receiveShadow>
+        <cylinderGeometry args={[3.9, 3.9, 0.22, 32]} />
+        <meshStandardMaterial color="#475569" roughness={0.7} />
+      </mesh>
+
+      <mesh position={[0, 1.15, 0]} castShadow>
+        <cylinderGeometry args={[0.72, 0.92, 2.4, 14]} />
+        <meshStandardMaterial color="#7c4a1f" roughness={0.96} />
+      </mesh>
+      <mesh position={[0, 2.85, 0]} rotation={[0, 0, -0.08]} castShadow>
+        <cylinderGeometry args={[0.5, 0.64, 1.75, 12]} />
+        <meshStandardMaterial color="#6b4226" roughness={0.94} />
+      </mesh>
+      <mesh position={[-0.32, 3.52, 0]} rotation={[0, 0, 0.34]} castShadow>
+        <cylinderGeometry args={[0.22, 0.38, 1.2, 10]} />
+        <meshStandardMaterial color="#8b5a2b" roughness={0.92} />
+      </mesh>
+      <mesh position={[0.45, 3.7, 0]} rotation={[0, 0, -0.28]} castShadow>
+        <cylinderGeometry args={[0.2, 0.34, 1.05, 10]} />
+        <meshStandardMaterial color="#8b5a2b" roughness={0.92} />
+      </mesh>
+      <mesh position={[0.12, 4.02, 0]} castShadow>
+        <sphereGeometry args={[0.7, 18, 18]} />
+        <meshStandardMaterial color="#14532d" roughness={0.84} />
+      </mesh>
+      <mesh position={[0.58, 4.18, 0.14]} castShadow>
+        <sphereGeometry args={[0.54, 16, 16]} />
+        <meshStandardMaterial color="#166534" roughness={0.82} />
+      </mesh>
+      <mesh position={[-0.42, 4.0, -0.16]} castShadow>
+        <sphereGeometry args={[0.48, 16, 16]} />
+        <meshStandardMaterial color="#15803d" roughness={0.82} />
+      </mesh>
+
+      <SkillBranchCluster {...skillTreeBranches[0]} />
+      <SkillBranchCluster {...skillTreeBranches[1]} />
+      <SkillBranchCluster {...skillTreeBranches[2]} />
+      <SkillBranchCluster {...skillTreeBranches[3]} />
+
+      <Text position={[0, 5.2, 0]} fontSize={0.42} color="#f8fafc" anchorX="center" anchorY="middle" outlineWidth={0.04} outlineColor="#0f172a">
+        TECH TREE
+      </Text>
+    </group>
+  );
+}
+
 type CityPropInstance = {
   position: [number, number, number];
   rotation?: number;
@@ -104,11 +314,11 @@ function StaticTreeBatch({ trees }: { trees: TreeInstance[] }) {
     <group>
       {coneTrees.length > 0 ? (
         <group>
-          <instancedMesh ref={coneTrunksRef} args={[undefined, undefined, coneTrees.length]} castShadow>
+          <instancedMesh ref={coneTrunksRef} args={[undefined, undefined, coneTrees.length]} castShadow frustumCulled={false}>
             <cylinderGeometry args={[0.2, 0.35, 2.4, 6]} />
             <meshStandardMaterial color="#78350f" roughness={0.9} />
           </instancedMesh>
-          <instancedMesh ref={coneCrownRef} args={[undefined, undefined, coneTrees.length]} castShadow>
+          <instancedMesh ref={coneCrownRef} args={[undefined, undefined, coneTrees.length]} castShadow frustumCulled={false}>
             <coneGeometry args={[1.8, 2.5, 6]} />
             <meshStandardMaterial color="#16a34a" flatShading />
           </instancedMesh>
@@ -117,11 +327,11 @@ function StaticTreeBatch({ trees }: { trees: TreeInstance[] }) {
 
       {roundTrees.length > 0 ? (
         <group>
-          <instancedMesh ref={roundTrunksRef} args={[undefined, undefined, roundTrees.length]} castShadow>
+          <instancedMesh ref={roundTrunksRef} args={[undefined, undefined, roundTrees.length]} castShadow frustumCulled={false}>
             <cylinderGeometry args={[0.15, 0.25, 2.0, 6]} />
             <meshStandardMaterial color="#78350f" roughness={0.9} />
           </instancedMesh>
-          <instancedMesh ref={roundCrownRef} args={[undefined, undefined, roundTrees.length]} castShadow>
+          <instancedMesh ref={roundCrownRef} args={[undefined, undefined, roundTrees.length]} castShadow frustumCulled={false}>
             <icosahedronGeometry args={[1.8, 1]} />
             <meshStandardMaterial color="#16a34a" flatShading />
           </instancedMesh>
@@ -181,35 +391,35 @@ function StaticCityFurnitureBatch({
   return (
     <group>
       {benches.length > 0 ? (
-        <instancedMesh ref={benchRef} args={[undefined, undefined, benches.length]} castShadow>
+        <instancedMesh ref={benchRef} args={[undefined, undefined, benches.length]} castShadow frustumCulled={false}>
           <boxGeometry args={[1.8, 0.6, 0.5]} />
           <meshStandardMaterial color="#92400e" roughness={0.9} />
         </instancedMesh>
       ) : null}
 
       {hydrants.length > 0 ? (
-        <instancedMesh ref={hydrantRef} args={[undefined, undefined, hydrants.length]} castShadow>
+        <instancedMesh ref={hydrantRef} args={[undefined, undefined, hydrants.length]} castShadow frustumCulled={false}>
           <cylinderGeometry args={[0.12, 0.15, 0.7, 8]} />
           <meshStandardMaterial color="#dc2626" />
         </instancedMesh>
       ) : null}
 
       {mailboxes.length > 0 ? (
-        <instancedMesh ref={mailboxRef} args={[undefined, undefined, mailboxes.length]} castShadow>
+        <instancedMesh ref={mailboxRef} args={[undefined, undefined, mailboxes.length]} castShadow frustumCulled={false}>
           <boxGeometry args={[0.4, 0.3, 0.25]} />
           <meshStandardMaterial color="#1d4ed8" />
         </instancedMesh>
       ) : null}
 
       {trashCans.length > 0 ? (
-        <instancedMesh ref={trashRef} args={[undefined, undefined, trashCans.length]} castShadow>
+        <instancedMesh ref={trashRef} args={[undefined, undefined, trashCans.length]} castShadow frustumCulled={false}>
           <cylinderGeometry args={[0.28, 0.26, 0.85, 14]} />
           <meshStandardMaterial color="#374151" metalness={0.35} roughness={0.55} />
         </instancedMesh>
       ) : null}
 
       {streetlights.length > 0 ? (
-        <instancedMesh ref={streetlightRef} args={[undefined, undefined, streetlights.length]} castShadow>
+        <instancedMesh ref={streetlightRef} args={[undefined, undefined, streetlights.length]} castShadow frustumCulled={false}>
           <cylinderGeometry args={[0.07, 0.1, 6, 12]} />
           <meshStandardMaterial color="#111827" metalness={0.9} roughness={0.25} />
         </instancedMesh>
@@ -348,6 +558,7 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
       pedestrians: isNearPlayer([32, 0, -6], playerChunk, 2) || isNearPlayer([-34, 0, -30], playerChunk, 2),
       scenicTrees: isNearPlayer([0, 0, 0], playerChunk, 2),
       cityFurniture: isNearPlayer([0, 0, 0], playerChunk, 2),
+      skillsMonuments: isNearPlayer([30, 0, 24], playerChunk, 2),
     }),
     [playerChunk],
   );
@@ -628,6 +839,11 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
           `SW -> ${sectionTitles.contact}`,
         ]}
       />
+
+      {/* Technical Skills Representation Area */}
+      {chunkVisibility.skillsMonuments ? (
+        <SkillsPark position={[42, 0, 30]} />
+      ) : null}
 
       {/* South-west corner park landmark with fountain, benches, ducks, and fences. */}
       {chunkVisibility.centerPark ? (

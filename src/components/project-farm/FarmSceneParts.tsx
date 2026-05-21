@@ -1,43 +1,105 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Text, useTexture } from '@react-three/drei';
+import { Text } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { GithubProjectInfo } from './types';
 
-const INTERNET_TEXTURES = {
-  grass: 'https://threejs.org/examples/textures/terrain/grasslight-big.jpg',
-  wood: 'https://threejs.org/examples/textures/hardwood2_diffuse.jpg',
-  roof: 'https://threejs.org/examples/textures/brick_diffuse.jpg',
-  waterNormal: 'https://threejs.org/examples/textures/waternormals.jpg',
-  bloomSprite: 'https://threejs.org/examples/textures/sprites/disc.png',
+type FarmTextureSet = {
+  grass: THREE.CanvasTexture;
+  wood: THREE.CanvasTexture;
+  roof: THREE.CanvasTexture;
+  bloomSprite: THREE.CanvasTexture;
 };
 
-function useFarmTextures() {
-  const textures = useTexture(INTERNET_TEXTURES);
+let sharedFarmTextures: FarmTextureSet | null = null;
 
-  useEffect(() => {
-    textures.grass.wrapS = THREE.RepeatWrapping;
-    textures.grass.wrapT = THREE.RepeatWrapping;
-    textures.grass.repeat.set(6, 6);
+function createCanvasTexture(width: number, height: number, draw: (context: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    throw new Error('Canvas 2D context is unavailable');
+  }
 
-    textures.wood.wrapS = THREE.RepeatWrapping;
-    textures.wood.wrapT = THREE.RepeatWrapping;
-    textures.wood.repeat.set(2.2, 2.2);
+  draw(context);
 
-    textures.roof.wrapS = THREE.RepeatWrapping;
-    textures.roof.wrapT = THREE.RepeatWrapping;
-    textures.roof.repeat.set(2.4, 1.7);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.needsUpdate = true;
+  return texture;
+}
 
-    textures.waterNormal.wrapS = THREE.RepeatWrapping;
-    textures.waterNormal.wrapT = THREE.RepeatWrapping;
-    textures.waterNormal.repeat.set(3, 3);
+function createFarmTextures(): FarmTextureSet {
+  const grass = createCanvasTexture(256, 256, (context) => {
+    context.fillStyle = '#8ecf63';
+    context.fillRect(0, 0, 256, 256);
+    for (let row = 0; row < 12; row += 1) {
+      context.fillStyle = row % 2 === 0 ? '#7bbd54' : '#9bdc6e';
+      context.fillRect(0, row * 22, 256, 12);
+    }
+    context.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let i = 0; i < 90; i += 1) {
+      const x = (i * 37) % 256;
+      const y = (i * 71) % 256;
+      context.beginPath();
+      context.arc(x, y, 1.2 + (i % 4) * 0.3, 0, Math.PI * 2);
+      context.fill();
+    }
+  });
+  grass.repeat.set(6, 6);
 
-    [textures.grass, textures.wood, textures.roof, textures.waterNormal, textures.bloomSprite].forEach((texture) => {
-      texture.needsUpdate = true;
-    });
-  }, [textures]);
+  const wood = createCanvasTexture(256, 256, (context) => {
+    context.fillStyle = '#8b5a2b';
+    context.fillRect(0, 0, 256, 256);
+    for (let row = 0; row < 8; row += 1) {
+      const y = row * 32;
+      context.fillStyle = row % 2 === 0 ? '#7a4d22' : '#9a6632';
+      context.fillRect(0, y, 256, 28);
+      context.strokeStyle = 'rgba(60,35,15,0.35)';
+      context.beginPath();
+      context.moveTo(0, y + 6);
+      context.lineTo(256, y + 4 + (row % 3));
+      context.stroke();
+    }
+  });
+  wood.repeat.set(2.2, 2.2);
 
-  return textures;
+  const roof = createCanvasTexture(256, 256, (context) => {
+    context.fillStyle = '#8f3f24';
+    context.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 32) {
+      for (let x = 0; x < 256; x += 40) {
+        context.fillStyle = (x / 40 + y / 32) % 2 === 0 ? '#a0462a' : '#7d341d';
+        context.fillRect(x + (y % 64 === 0 ? 0 : 18), y, 34, 22);
+        context.strokeStyle = 'rgba(255,255,255,0.12)';
+        context.strokeRect(x + (y % 64 === 0 ? 0 : 18), y, 34, 22);
+      }
+    }
+  });
+  roof.repeat.set(2.4, 1.7);
+
+  const bloomSprite = createCanvasTexture(128, 128, (context) => {
+    const gradient = context.createRadialGradient(64, 64, 8, 64, 64, 56);
+    gradient.addColorStop(0, 'rgba(255,255,255,1)');
+    gradient.addColorStop(0.25, 'rgba(255,248,220,0.95)');
+    gradient.addColorStop(0.55, 'rgba(255,182,193,0.85)');
+    gradient.addColorStop(1, 'rgba(255,255,255,0)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 128, 128);
+  });
+
+  return { grass, wood, roof, bloomSprite };
+}
+
+export function useFarmTextures() {
+  if (!sharedFarmTextures) {
+    sharedFarmTextures = createFarmTextures();
+  }
+
+  return sharedFarmTextures;
 }
 
 function hueForLanguage(language: string) {
@@ -241,16 +303,6 @@ export function FarmIrrigationNetwork({
   source: [number, number, number];
   targets: [number, number, number][];
 }) {
-  const textures = useFarmTextures();
-  const flowNormalTexture = useMemo(() => {
-    const cloned = textures.waterNormal.clone();
-    cloned.wrapS = THREE.RepeatWrapping;
-    cloned.wrapT = THREE.RepeatWrapping;
-    cloned.repeat.set(3.4, 3.4);
-    cloned.needsUpdate = true;
-    return cloned;
-  }, [textures.waterNormal]);
-  const normalScale = useMemo(() => new THREE.Vector2(0.32, 0.32), []);
   const flowHighlightsRef = useRef<THREE.Mesh[]>([]);
 
   const segments = useMemo(() => {
@@ -290,16 +342,8 @@ export function FarmIrrigationNetwork({
     flowHighlightsRef.current = flowHighlightsRef.current.slice(0, segments.length);
   }, [segments.length]);
 
-  useEffect(() => {
-    return () => {
-      flowNormalTexture.dispose();
-    };
-  }, [flowNormalTexture]);
-
   useFrame((state) => {
     const pulse = 0.28 + Math.sin(state.clock.elapsedTime * 3.6) * 0.08;
-    flowNormalTexture.offset.x = (state.clock.elapsedTime * 0.32) % 1;
-    flowNormalTexture.offset.y = (-state.clock.elapsedTime * 0.21) % 1;
 
     flowHighlightsRef.current.forEach((mesh, index) => {
       if (!mesh.material || !(mesh.material instanceof THREE.MeshStandardMaterial)) return;
@@ -322,8 +366,6 @@ export function FarmIrrigationNetwork({
             <boxGeometry args={[segment.size[0] * 0.82, 0.024, segment.size[2] * 0.82]} />
             <meshStandardMaterial
               color="#60a5fa"
-              normalMap={flowNormalTexture}
-              normalScale={normalScale}
               transparent
               opacity={0.88}
               roughness={0.2}
@@ -460,16 +502,14 @@ export function FarmHouseGate({
 }
 
 export function WaterFacility({ position }: { position: [number, number, number] }) {
-  const textures = useFarmTextures();
   const waterMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
   const valveRef = useRef<THREE.Group>(null);
-  const normalScale = useMemo(() => new THREE.Vector2(0.35, 0.35), []);
 
   useFrame((state) => {
-    if (!waterMaterialRef.current?.normalMap) return;
-
-    const t = state.clock.elapsedTime * 0.06;
-    waterMaterialRef.current.normalMap.offset.set(t, -t * 0.72);
+    if (waterMaterialRef.current) {
+      const t = state.clock.elapsedTime * 0.06;
+      waterMaterialRef.current.opacity = 0.88 + Math.sin(t * 3.5) * 0.03;
+    }
 
     if (valveRef.current) {
       valveRef.current.rotation.y += 0.01;
@@ -485,8 +525,6 @@ export function WaterFacility({ position }: { position: [number, number, number]
         <meshStandardMaterial
           ref={waterMaterialRef}
           color="#60a5fa"
-          normalMap={textures.waterNormal}
-          normalScale={normalScale}
           transparent
           opacity={0.9}
           metalness={0.1}
@@ -1510,7 +1548,6 @@ function ProjectPlant({
   minCommit: number;
   maxCommit: number;
 }) {
-  const groupRef = useRef<THREE.Group>(null!);
   const [isHovered, setIsHovered] = useState(false);
   const textures = useFarmTextures();
 
@@ -1525,6 +1562,7 @@ function ProjectPlant({
   const stemRadiusBottom = isRoseVariant ? 0.032 : isDaisyVariant ? 0.05 : 0.078;
   const stemRadiusTop = isRoseVariant ? 0.018 : isDaisyVariant ? 0.03 : 0.052;
   const stemColor = isRoseVariant ? '#15803d' : isDaisyVariant ? '#16a34a' : '#15803d';
+  const plantTilt = useMemo(() => (hashRatio(`${flowerSeed}-tilt`) - 0.5) * 0.08, [flowerSeed]);
   const groundBlossoms = useMemo(
     () =>
       Array.from({ length: 4 }).map((_, index) => {
@@ -1543,22 +1581,11 @@ function ProjectPlant({
     [flowerSeed, language],
   );
 
-  useFrame((state, delta) => {
-    if (!groupRef.current) return;
-
-    groupRef.current.rotation.z = Math.sin(state.clock.elapsedTime * 1.4 + project.id * 0.03) * 0.03;
-    const targetScale = isHovered ? 1.08 : 1;
-    const currentScale = Number.isFinite(groupRef.current.scale.x) ? groupRef.current.scale.x : 1;
-    const safeCurrentScale = THREE.MathUtils.clamp(currentScale, 0.82, 1.25);
-    const alpha = THREE.MathUtils.clamp(delta * 7, 0, 1);
-    const nextScale = THREE.MathUtils.clamp(THREE.MathUtils.lerp(safeCurrentScale, targetScale, alpha), 0.82, 1.12);
-    groupRef.current.scale.setScalar(nextScale);
-  });
-
   return (
     <group
-      ref={groupRef}
       position={position}
+      rotation={[0, 0, plantTilt]}
+      scale={isHovered ? 1.08 : 1}
       onPointerOver={(event) => {
         event.stopPropagation();
         setIsHovered(true);

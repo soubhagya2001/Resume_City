@@ -1,5 +1,5 @@
-import { Html, Sky, Stars, Text, useTexture } from '@react-three/drei';
-import { useMemo, useState, useEffect } from 'react';
+import { Html, Sky, Stars, Text } from '@react-three/drei';
+import { useMemo, useState, useEffect, Suspense } from 'react';
 import { RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { resumeProfile } from '../../data/resumeData';
@@ -17,6 +17,7 @@ import {
   VegetablePatch,
   WaterFacility,
   Windmill,
+  useFarmTextures,
 } from './FarmSceneParts';
 import type { GithubProjectInfo, LanguageFieldData } from './types';
 
@@ -96,12 +97,13 @@ export function ProjectFarmWorld({
   githubUsername: string;
   onReturnToCity: () => void;
 }) {
-  const playerPosition = useGameStore((state) => state.playerPosition);
+  const playerChunkX = useGameStore((state) => getChunkCoord(state.playerPosition[0]));
+  const playerChunkZ = useGameStore((state) => getChunkCoord(state.playerPosition[2]));
   const initialCachedProjects = getCachedGithubProjects(githubUsername);
   const [projects, setProjects] = useState<GithubProjectInfo[]>(initialCachedProjects ?? []);
   const [isLoading, setIsLoading] = useState(initialCachedProjects === null);
   const [error, setError] = useState<string | null>(null);
-  const grassTexture = useTexture('https://threejs.org/examples/textures/terrain/grasslight-big.jpg');
+  const farmTextures = useFarmTextures();
 
   useEffect(() => {
     let cancelled = false;
@@ -222,10 +224,10 @@ export function ProjectFarmWorld({
 
   const playerChunk = useMemo(
     () => ({
-      x: getChunkCoord(playerPosition[0]),
-      z: getChunkCoord(playerPosition[2]),
+      x: playerChunkX,
+      z: playerChunkZ,
     }),
-    [playerPosition],
+    [playerChunkX, playerChunkZ],
   );
 
   const chunkedFieldLayouts = useMemo(
@@ -295,15 +297,6 @@ export function ProjectFarmWorld({
     return [...chunkMap.entries()].map(([chunkKey, fields]) => ({ chunkKey, fields }));
   }, [visibleFieldLayouts]);
 
-  useEffect(() => {
-    grassTexture.wrapS = THREE.RepeatWrapping;
-    grassTexture.wrapT = THREE.RepeatWrapping;
-
-    const repeat = Math.max(10, groundSize / 14);
-    grassTexture.repeat.set(repeat, repeat);
-    grassTexture.needsUpdate = true;
-  }, [grassTexture, groundSize]);
-
   return (
     <>
       <Sky distance={450000} sunPosition={[55, 30, -30]} inclination={0.22} azimuth={0.18} rayleigh={0.46} turbidity={0.55} />
@@ -312,97 +305,99 @@ export function ProjectFarmWorld({
       <RigidBody type="fixed" colliders="cuboid" position={[0, -0.56, 0]}>
         <mesh receiveShadow>
           <boxGeometry args={[groundSize, 1.12, groundSize]} />
-          <meshStandardMaterial map={grassTexture} color="#95c769" roughness={1} />
+          <meshStandardMaterial map={farmTextures.grass} color="#95c769" roughness={1} />
         </mesh>
       </RigidBody>
 
       <mesh position={[0, -0.002, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[groundSize - 2.5, groundSize - 2.5]} />
-        <meshStandardMaterial map={grassTexture} color="#9fd77a" roughness={0.96} />
+        <meshStandardMaterial map={farmTextures.grass} color="#9fd77a" roughness={0.96} />
       </mesh>
 
-      <FarmHouseGate position={FARMHOUSE_POSITION} onReturn={onReturnToCity} />
-      <FarmBoundary size={boundarySize} />
+      <Suspense fallback={null}>
+        <FarmHouseGate position={FARMHOUSE_POSITION} onReturn={onReturnToCity} />
+        <FarmBoundary size={boundarySize} />
 
-      {[
-        {
-          position: [0, 1.8, -boundaryHalfSize] as [number, number, number],
-          size: [boundarySize, 3.6, 1.15] as [number, number, number],
-        },
-        {
-          position: [0, 1.8, boundaryHalfSize] as [number, number, number],
-          size: [boundarySize, 3.6, 1.15] as [number, number, number],
-        },
-        {
-          position: [-boundaryHalfSize, 1.8, 0] as [number, number, number],
-          size: [1.15, 3.6, boundarySize] as [number, number, number],
-        },
-        {
-          position: [boundaryHalfSize, 1.8, 0] as [number, number, number],
-          size: [1.15, 3.6, boundarySize] as [number, number, number],
-        },
-      ].map((wall, index) => (
-        <RigidBody key={`farm-boundary-wall-${index}`} type="fixed" colliders="cuboid" position={wall.position}>
-          <mesh visible={false}>
-            <boxGeometry args={wall.size} />
-            <meshBasicMaterial transparent opacity={0} />
-          </mesh>
-        </RigidBody>
-      ))}
-
-      {visibleChunks.map((chunk) => (
-        <group key={`farm-chunk-${chunk.chunkKey}`}>
-          {chunk.fields.map((field) => (
-            <LanguageField
-              key={`field-${field.language}`}
-              position={field.position}
-              language={field.language}
-              projects={field.projects}
-              minCommit={minCommit}
-              maxCommit={maxCommit}
-              farmHousePosition={FARMHOUSE_POSITION}
-            />
-          ))}
-        </group>
-      ))}
-
-      <FarmIrrigationNetwork source={WATER_SOURCE} targets={visibleFieldPositions} />
-
-      {visibleProps.shouldLoadWaterFacility ? <WaterFacility position={WATER_SOURCE} /> : null}
-
-      {visibleProps.shouldLoadWindmill ? <Windmill position={[-46, 0, 18]} /> : null}
-      {visibleProps.shouldLoadScarecrow ? <Scarecrow position={[-12, 0, -28]} /> : null}
-      {visibleProps.shouldLoadHayA ? <HayBaleStack position={[18, 0, -30]} /> : null}
-      {visibleProps.shouldLoadHayB ? <HayBaleStack position={[34, 0, -24]} /> : null}
-      {visibleProps.shouldLoadVegA ? <VegetablePatch position={[-40, 0, -24]} size={[7.6, 4.6]} /> : null}
-      {visibleProps.shouldLoadVegB ? <VegetablePatch position={[8, 0, -32]} size={[6.4, 4]} /> : null}
-
-      {visibleDecorations.huts.map((hut) =>
-        hut.visible ? <AnimalHut key={`hut-${hut.label}`} position={hut.position} label={hut.label} color={hut.color} /> : null,
-      )}
-
-      {visibleDecorations.huts.map((hut, index) =>
-        hut.visible ? (
-          <RigidBody key={`hut-collider-${index}`} type="fixed" colliders="cuboid" position={[hut.position[0], 1.16, hut.position[2]]}>
+        {[
+          {
+            position: [0, 1.8, -boundaryHalfSize] as [number, number, number],
+            size: [boundarySize, 3.6, 1.15] as [number, number, number],
+          },
+          {
+            position: [0, 1.8, boundaryHalfSize] as [number, number, number],
+            size: [boundarySize, 3.6, 1.15] as [number, number, number],
+          },
+          {
+            position: [-boundaryHalfSize, 1.8, 0] as [number, number, number],
+            size: [1.15, 3.6, boundarySize] as [number, number, number],
+          },
+          {
+            position: [boundaryHalfSize, 1.8, 0] as [number, number, number],
+            size: [1.15, 3.6, boundarySize] as [number, number, number],
+          },
+        ].map((wall, index) => (
+          <RigidBody key={`farm-boundary-wall-${index}`} type="fixed" colliders="cuboid" position={wall.position}>
             <mesh visible={false}>
-              <boxGeometry args={[4.35, 2.35, 3.55]} />
+              <boxGeometry args={wall.size} />
               <meshBasicMaterial transparent opacity={0} />
             </mesh>
           </RigidBody>
-        ) : null,
-      )}
+        ))}
 
-      {visibleDecorations.animals.map((animal, index) =>
-        animal.visible ? (
-          <FarmAnimal
-            key={`${animal.type}-${index}`}
-            type={animal.type}
-            position={animal.position}
-            roamRadius={animal.roamRadius}
-            avoidZones={ANIMAL_HOUSE_AVOID_ZONES}
-          />
-        ) : null,
-      )}
+        {visibleChunks.map((chunk) => (
+          <group key={`farm-chunk-${chunk.chunkKey}`}>
+            {chunk.fields.map((field) => (
+              <LanguageField
+                key={`field-${field.language}`}
+                position={field.position}
+                language={field.language}
+                projects={field.projects}
+                minCommit={minCommit}
+                maxCommit={maxCommit}
+                farmHousePosition={FARMHOUSE_POSITION}
+              />
+            ))}
+          </group>
+        ))}
+
+        <FarmIrrigationNetwork source={WATER_SOURCE} targets={visibleFieldPositions} />
+
+        {visibleProps.shouldLoadWaterFacility ? <WaterFacility position={WATER_SOURCE} /> : null}
+
+        {visibleProps.shouldLoadWindmill ? <Windmill position={[-46, 0, 18]} /> : null}
+        {visibleProps.shouldLoadScarecrow ? <Scarecrow position={[-12, 0, -28]} /> : null}
+        {visibleProps.shouldLoadHayA ? <HayBaleStack position={[18, 0, -30]} /> : null}
+        {visibleProps.shouldLoadHayB ? <HayBaleStack position={[34, 0, -24]} /> : null}
+        {visibleProps.shouldLoadVegA ? <VegetablePatch position={[-40, 0, -24]} size={[7.6, 4.6]} /> : null}
+        {visibleProps.shouldLoadVegB ? <VegetablePatch position={[8, 0, -32]} size={[6.4, 4]} /> : null}
+
+        {visibleDecorations.huts.map((hut) =>
+          hut.visible ? <AnimalHut key={`hut-${hut.label}`} position={hut.position} label={hut.label} color={hut.color} /> : null,
+        )}
+
+        {visibleDecorations.huts.map((hut, index) =>
+          hut.visible ? (
+            <RigidBody key={`hut-collider-${index}`} type="fixed" colliders="cuboid" position={[hut.position[0], 1.16, hut.position[2]]}>
+              <mesh visible={false}>
+                <boxGeometry args={[4.35, 2.35, 3.55]} />
+                <meshBasicMaterial transparent opacity={0} />
+              </mesh>
+            </RigidBody>
+          ) : null,
+        )}
+
+        {visibleDecorations.animals.map((animal, index) =>
+          animal.visible ? (
+            <FarmAnimal
+              key={`${animal.type}-${index}`}
+              type={animal.type}
+              position={animal.position}
+              roamRadius={animal.roamRadius}
+              avoidZones={ANIMAL_HOUSE_AVOID_ZONES}
+            />
+          ) : null,
+        )}
+      </Suspense>
 
       <Text
         position={[0, 7.2, -6.4]}

@@ -246,10 +246,10 @@ export const resumeData: ResumeSection[] = [
     title: 'Technical Skills',
     type: 'skills',
     content: skillsContent,
-    // South-east district, between EAST BLOCK signage and the outer fence.
-    position: [30, 0, 24],
+    // Outer south-east clearing, away from the denser city core.
+    position: [42, 0, 30],
     color: '#22c55e',
-    locationHint: 'South-east zone, east of the main ring roads.',
+    locationHint: 'Outer south-east clearing near the city edge.',
   },
   {
     id: 'projects',

@@ -17,6 +17,9 @@ interface GameState {
 
   playerPosition: [number, number, number];
   setPlayerPosition: (pos: [number, number, number]) => void;
+
+  playerFacingYaw: number;
+  setPlayerFacingYaw: (yaw: number) => void;
 }
 
 export const useGameStore = create<GameState>((set) => ({
@@ -65,5 +68,13 @@ export const useGameStore = create<GameState>((set) => ({
       if (dx * dx + dy * dy + dz * dz < 0.04) return state;
 
       return { playerPosition: pos };
+    }),
+
+  playerFacingYaw: 0,
+  setPlayerFacingYaw: (yaw) =>
+    set((state) => {
+      const delta = Math.atan2(Math.sin(state.playerFacingYaw - yaw), Math.cos(state.playerFacingYaw - yaw));
+      if (Math.abs(delta) < 0.01) return state;
+      return { playerFacingYaw: yaw };
     }),
 }));

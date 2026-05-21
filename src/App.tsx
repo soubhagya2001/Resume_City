@@ -22,6 +22,23 @@ import { prefetchGithubProjects } from './components/project-farm/githubProjects
 
 const RIDE_DISTANCE = 6;
 const FARM_GITHUB_USERNAME = 'soubhagya2001';
+const SHOW_POSITION_BUTTON = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SHOW_POSITION_BUTTON === 'true';
+
+function facingLabelFromYaw(yaw: number) {
+  const normalized = ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  const sectors = [
+    'South',
+    'South-West',
+    'West',
+    'North-West',
+    'North',
+    'North-East',
+    'East',
+    'South-East',
+  ];
+  const sectorIndex = Math.round((normalized / (Math.PI * 2)) * 8) % 8;
+  return sectors[sectorIndex];
+}
 
 export default function App() {
   const [selectedSection, setSelectedSection] = useState<ResumeSection | null>(null);
@@ -102,23 +119,6 @@ export default function App() {
     }
   };
 
-  const waitForPromiseOrTimeout = <T,>(promise: Promise<T>, timeoutMs: number) =>
-    new Promise<T | null>((resolve) => {
-      const timeoutId = window.setTimeout(() => {
-        resolve(null);
-      }, timeoutMs);
-
-      promise
-        .then((result) => {
-          window.clearTimeout(timeoutId);
-          resolve(result);
-        })
-        .catch(() => {
-          window.clearTimeout(timeoutId);
-          resolve(null);
-        });
-    });
-
   useEffect(() => {
     return () => {
       clearWorldTransitionTimers();
@@ -129,6 +129,19 @@ export default function App() {
   const nearestVehicleDistance = useGameStore((state) => state.nearestVehicleDistance);
   const nearestVehicleType = useGameStore((state) => state.nearestVehicleType);
   const isNearVehicle = worldMode === 'city' && !isWorldTransitioning && nearestVehicleDistance < RIDE_DISTANCE;
+
+  const handleLogPlayerPosition = () => {
+    const { playerPosition, playerFacingYaw } = useGameStore.getState();
+    const [x, y, z] = playerPosition;
+
+    console.log('[Player Position]', {
+      x: Number(x.toFixed(2)),
+      y: Number(y.toFixed(2)),
+      z: Number(z.toFixed(2)),
+      facing: facingLabelFromYaw(playerFacingYaw),
+      yaw: Number(playerFacingYaw.toFixed(3)),
+    });
+  };
 
   useEffect(() => {
     if (worldMode === 'city') return;
@@ -215,27 +228,26 @@ export default function App() {
     setIsWorldTransitioning(true);
     setWorldTransitionTarget(targetMode);
 
-    const prefetchTask =
-      targetMode === 'project-farm'
-        ? waitForPromiseOrTimeout(prefetchGithubProjects(FARM_GITHUB_USERNAME), 7000)
-        : Promise.resolve(null);
+    if (targetMode === 'project-farm') {
+      void prefetchGithubProjects(FARM_GITHUB_USERNAME).catch((err) => {
+        console.warn('GitHub projects prefetch failed during farm transition:', err);
+      });
+    }
 
     worldSwitchStartTimerRef.current = window.setTimeout(() => {
       worldSwitchStartTimerRef.current = null;
 
-      void prefetchTask.finally(() => {
+      if (worldTransitionTokenRef.current !== transitionToken) return;
+
+      setWorldMode(targetMode);
+
+      worldSwitchEndTimerRef.current = window.setTimeout(() => {
         if (worldTransitionTokenRef.current !== transitionToken) return;
 
-        setWorldMode(targetMode);
-
-        worldSwitchEndTimerRef.current = window.setTimeout(() => {
-          if (worldTransitionTokenRef.current !== transitionToken) return;
-
-          setIsWorldTransitioning(false);
-          setWorldTransitionTarget(null);
-          worldSwitchEndTimerRef.current = null;
-        }, 950);
-      });
+        setIsWorldTransitioning(false);
+        setWorldTransitionTarget(null);
+        worldSwitchEndTimerRef.current = null;
+      }, 950);
     }, 120);
   };
 
@@ -349,6 +361,18 @@ export default function App() {
           )}
         </AnimatePresence>
       </div>
+
+      {SHOW_POSITION_BUTTON ? (
+        <button
+          type="button"
+          onClick={handleLogPlayerPosition}
+          aria-label="Log player position"
+          title="Log player position"
+          className="absolute right-6 bottom-6 z-20 h-11 w-11 rounded-full border border-white/70 bg-[#0f172a]/90 text-white shadow-lg transition-transform hover:scale-105 active:scale-95"
+        >
+          <span className="block text-lg leading-none">⌖</span>
+        </button>
+      ) : null}
 
       {/* Vehicle Interaction Prompt */}
       <AnimatePresence>

@@ -95,6 +95,7 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
   const activeVehicleId = useGameStore(state => state.activeVehicleId);
   const setPlayerPosition = useGameStore(state => state.setPlayerPosition);
   const setNearestVehicle = useGameStore(state => state.setNearestVehicle);
+  const setPlayerFacingYaw = useGameStore(state => state.setPlayerFacingYaw);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -379,6 +380,8 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
         if (rightArmRef.current) rightArmRef.current.rotation.x = THREE.MathUtils.lerp(rightArmRef.current.rotation.x, 0, 0.1);
         if (visualBodyRef.current) visualBodyRef.current.position.y = THREE.MathUtils.lerp(visualBodyRef.current.position.y, breathe, 0.1);
       }
+
+      setPlayerFacingYaw(characterRef.current.rotation.y);
     }
 
     // ─── CAMERA ── Smooth, delta‑based damping with vertical anti-jitter ───
