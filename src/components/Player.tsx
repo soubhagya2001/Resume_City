@@ -3,7 +3,12 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useKeyboardControls } from '@react-three/drei';
 import { RigidBody, RapierRigidBody } from '@react-three/rapier';
+import { releaseProxy, wrap, type Remote } from 'comlink';
 import { useGameStore } from '../store';
+import type {
+  VehicleSpatialNode,
+  VehicleSpatialWorkerApi,
+} from '../workers/vehicleSpatial.worker';
 
 interface PlayerProps {
   cameraMode: 'firstPerson' | 'thirdPerson' | 'topDown';
@@ -35,6 +40,12 @@ const _rayOrigin = new THREE.Vector3();
 const _targetPos = new THREE.Vector3();
 const _desiredVel = new THREE.Vector3();
 
+type BVHGeometry = THREE.BufferGeometry & {
+  computeBoundsTree?: () => void;
+  disposeBoundsTree?: () => void;
+  boundsTree?: unknown;
+};
+
 export function Player({ cameraMode, worldMode }: PlayerProps) {
   const { camera, scene } = useThree();
   const [, getKeys] = useKeyboardControls();
@@ -52,6 +63,8 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
   // Smoothed position ref for stable camera (eliminates vibration)
   const smoothedPos = useRef(new THREE.Vector3(0, 2, 0));
   const cameraFocusPos = useRef(new THREE.Vector3(0, 2, 0));
+  const lastStableY = useRef(2);
+  const wasAirborneRef = useRef(false);
 
   // Raycaster for camera collision
   const raycasterRef = useRef(new THREE.Raycaster());
@@ -62,20 +75,60 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
   const occlusionElapsed = useRef(0.12);
   const occludersInitialized = useRef(false);
   const occludedCamTarget = useRef(new THREE.Vector3(0, 10, 14));
-  const cameraOccludersRef = useRef<THREE.Object3D[]>([]);
+  const cameraOccludersRef = useRef<THREE.Mesh[]>([]);
   const orbitYawRef = useRef(0);
   const orbitPitchRef = useRef(-0.14);
+  const spatialWorkerRef = useRef<Worker | null>(null);
+  const spatialApiRef = useRef<Remote<VehicleSpatialWorkerApi> | null>(null);
+  const nearestQueryInFlightRef = useRef(false);
+  const mountedRef = useRef(true);
   const dragStateRef = useRef({
     active: false,
     pointerId: -1,
     lastX: 0,
     lastY: 0,
   });
+  // DEBUG: disable occlusion-based camera adjustments to avoid jitter/occluder bugs
+  const DISABLE_OCCLUSION = true;
 
   const controlMode = useGameStore(state => state.controlMode);
   const activeVehicleId = useGameStore(state => state.activeVehicleId);
   const setPlayerPosition = useGameStore(state => state.setPlayerPosition);
   const setNearestVehicle = useGameStore(state => state.setNearestVehicle);
+
+  useEffect(() => {
+    mountedRef.current = true;
+
+    const worker = new Worker(new URL('../workers/vehicleSpatial.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+
+    spatialWorkerRef.current = worker;
+    spatialApiRef.current = wrap<VehicleSpatialWorkerApi>(worker);
+
+    return () => {
+      mountedRef.current = false;
+      nearestQueryInFlightRef.current = false;
+
+      if (spatialApiRef.current) {
+        spatialApiRef.current[releaseProxy]();
+      }
+
+      spatialApiRef.current = null;
+      spatialWorkerRef.current?.terminate();
+      spatialWorkerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cameraOccludersRef.current.forEach((mesh) => {
+        const geometry = mesh.geometry as BVHGeometry;
+        geometry.disposeBoundsTree?.();
+      });
+      cameraOccludersRef.current = [];
+    };
+  }, []);
 
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
@@ -143,7 +196,7 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
 
     // Sync player position at a lower rate to reduce store update pressure.
     playerSyncElapsed.current += dt;
-    if (playerSyncElapsed.current >= 1 / 12) {
+    if (playerSyncElapsed.current >= 1 / 30) {
       setPlayerPosition([pos.x, pos.y, pos.z]);
       playerSyncElapsed.current = 0;
     }
@@ -152,36 +205,62 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
     nearestVehicleElapsed.current += dt;
     if (nearestVehicleElapsed.current >= 0.18) {
       if (worldMode === 'city') {
-        _playerVec.set(pos.x, pos.y, pos.z);
-        let bestId: string | null = null;
-        let bestDist = Infinity;
         const vehiclePositions = useGameStore.getState().vehiclePositions;
-        for (const [vid, vpos] of Object.entries(vehiclePositions)) {
-          _targetPos.set(...vpos);
-          const d = _playerVec.distanceTo(_targetPos);
-          if (d < bestDist) {
-            bestDist = d;
-            bestId = vid;
+        const commitNearestResult = (bestId: string | null, bestDist: number, bestType: string | null) => {
+          const prevNearest = useGameStore.getState().nearestVehicleId;
+          const prevDist = useGameStore.getState().nearestVehicleDistance;
+
+          const wasNear = prevDist < VEHICLE_INTERACT_DISTANCE;
+          const nowNear = bestDist < VEHICLE_INTERACT_DISTANCE;
+          const crossedNearThreshold =
+            (wasNear && bestDist > VEHICLE_INTERACT_DISTANCE + VEHICLE_DISTANCE_HYSTERESIS) ||
+            (!wasNear && bestDist < VEHICLE_INTERACT_DISTANCE - VEHICLE_DISTANCE_HYSTERESIS);
+
+          const shouldCommitNearest =
+            bestId !== prevNearest ||
+            crossedNearThreshold ||
+            (nowNear && Math.abs(bestDist - prevDist) > 0.9);
+
+          if (shouldCommitNearest) {
+            setNearestVehicle(bestId, bestDist, bestType);
           }
-        }
+        };
 
-        const prevNearest = useGameStore.getState().nearestVehicleId;
-        const prevDist = useGameStore.getState().nearestVehicleDistance;
+        const nodes: VehicleSpatialNode[] = Object.entries(vehiclePositions).map(([id, vehiclePos]) => ({
+          id,
+          x: vehiclePos[0],
+          z: vehiclePos[2],
+          type: id.split('-')[0] ?? null,
+        }));
 
-        const wasNear = prevDist < VEHICLE_INTERACT_DISTANCE;
-        const nowNear = bestDist < VEHICLE_INTERACT_DISTANCE;
-        const crossedNearThreshold =
-          (wasNear && bestDist > VEHICLE_INTERACT_DISTANCE + VEHICLE_DISTANCE_HYSTERESIS) ||
-          (!wasNear && bestDist < VEHICLE_INTERACT_DISTANCE - VEHICLE_DISTANCE_HYSTERESIS);
+        const spatialApi = spatialApiRef.current;
+        if (spatialApi && !nearestQueryInFlightRef.current) {
+          nearestQueryInFlightRef.current = true;
 
-        const shouldCommitNearest =
-          bestId !== prevNearest ||
-          crossedNearThreshold ||
-          (nowNear && Math.abs(bestDist - prevDist) > 0.9);
+          void spatialApi
+            .findNearest(nodes, pos.x, pos.z, CITY_BOUNDARY * 2)
+            .then((result) => {
+              if (!mountedRef.current) return;
+              commitNearestResult(result.id, result.distance, result.type);
+            })
+            .catch(() => {
+              _playerVec.set(pos.x, pos.y, pos.z);
+              let fallbackId: string | null = null;
+              let fallbackDist = Infinity;
+              for (const [vid, vpos] of Object.entries(vehiclePositions)) {
+                _targetPos.set(...vpos);
+                const d = _playerVec.distanceTo(_targetPos);
+                if (d < fallbackDist) {
+                  fallbackDist = d;
+                  fallbackId = vid;
+                }
+              }
 
-        if (shouldCommitNearest) {
-          const vType = bestId ? bestId.split('-')[0] : null;
-          setNearestVehicle(bestId, bestDist, vType);
+              commitNearestResult(fallbackId, fallbackDist, fallbackId ? fallbackId.split('-')[0] ?? null : null);
+            })
+            .finally(() => {
+              nearestQueryInFlightRef.current = false;
+            });
         }
       }
 
@@ -234,12 +313,17 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
       const forwardInput = (forward ? 1 : 0) - (backward ? 1 : 0);
       const sideInput = (right ? 1 : 0) - (left ? 1 : 0);
 
-      // Use world direction instead of Euler yaw to avoid camera-angle jitter.
-      camera.getWorldDirection(_cameraForward);
-      _cameraForward.y = 0;
-      if (_cameraForward.lengthSq() < 0.0001) _cameraForward.set(0, 0, -1);
-      _cameraForward.normalize();
-      _cameraRight.crossVectors(_cameraForward, _upVector).normalize();
+      if (cameraMode === 'thirdPerson') {
+        // Use orbit yaw directly to avoid feedback loop from camera lag
+        _cameraForward.set(0, 0, -1).applyAxisAngle(_upVector, orbitYawRef.current);
+        _cameraRight.set(1, 0, 0).applyAxisAngle(_upVector, orbitYawRef.current);
+      } else {
+        camera.getWorldDirection(_cameraForward);
+        _cameraForward.y = 0;
+        if (_cameraForward.lengthSq() < 0.0001) _cameraForward.set(0, 0, -1);
+        _cameraForward.normalize();
+        _cameraRight.crossVectors(_cameraForward, _upVector).normalize();
+      }
 
       _direction
         .addScaledVector(_cameraForward, forwardInput)
@@ -286,7 +370,7 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
         if (rightLegRef.current) rightLegRef.current.rotation.x = Math.sin(time * walkSpeed + Math.PI) * walkAngle;
         if (leftArmRef.current) leftArmRef.current.rotation.x = Math.sin(time * walkSpeed + Math.PI) * walkAngle;
         if (rightArmRef.current) rightArmRef.current.rotation.x = Math.sin(time * walkSpeed) * walkAngle;
-        if (visualBodyRef.current) visualBodyRef.current.position.y = Math.abs(Math.sin(time * walkSpeed)) * 0.1;
+        if (visualBodyRef.current) visualBodyRef.current.position.y = Math.abs(Math.sin(time * walkSpeed)) * 0.05;
       } else {
         const breathe = Math.sin(time * 2) * 0.02;
         if (leftLegRef.current) leftLegRef.current.rotation.x = THREE.MathUtils.lerp(leftLegRef.current.rotation.x, 0, 0.1);
@@ -309,19 +393,37 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
       1 - Math.exp(-22 * dt),
     );
 
-    // Ignore tiny Y oscillations while grounded to stop walking vibration.
-    const yDiff = pos.y - cameraFocusPos.current.y;
+    // CRITICAL: Industry-standard fix for camera bob - completely lock Y while grounded
+    // Only allow Y updates during airborne states (jumping/falling)
+    // This is the approach used in Minecraft, Counter-Strike, etc.
     const isGrounded = Math.abs(currentVel.y) < 0.12;
-    if (!isGrounded || Math.abs(yDiff) > 0.09) {
-      const yDamp = 1 - Math.exp(-(isGrounded ? 4 : 10) * dt);
+    
+    // DEBUG: Throttled logging to analyze vibration issue
+    if (isMoving && Math.random() < 0.05) {
+      console.log(`[Player Debug] velY: ${currentVel.y.toFixed(3)}, isGrounded: ${isGrounded}, pos.y: ${pos.y.toFixed(3)}, lastStableY: ${lastStableY.current.toFixed(3)}`);
+    }
+
+    if (isGrounded) {
+      // Just landed - capture stable Y position
+      if (wasAirborneRef.current) {
+        lastStableY.current = pos.y;
+        wasAirborneRef.current = false;
+      }
+      // LOCK Y: Completely ignore vertical body movements while grounded
+      // This prevents any oscillation from physics or walking animation
+      cameraFocusPos.current.y = lastStableY.current;
+    } else {
+      // Airborne: allow Y to update with smooth damping for jump/fall
+      if (!wasAirborneRef.current) {
+        lastStableY.current = pos.y;
+        wasAirborneRef.current = true;
+      }
+      const yDamp = 1 - Math.exp(-6 * dt);
       cameraFocusPos.current.y = THREE.MathUtils.lerp(cameraFocusPos.current.y, pos.y, yDamp);
     }
 
-    const posDamp = 1 - Math.exp(-14 * dt);
-    smoothedPos.current.lerp(cameraFocusPos.current, posDamp);
-
     if (cameraMode === 'firstPerson') {
-      _targetPos.copy(smoothedPos.current).add(_frontVector.set(0, 1.6, 0));
+      _targetPos.copy(cameraFocusPos.current).add(_frontVector.set(0, 1.6, 0));
       camera.position.copy(_targetPos);
       if (characterRef.current) {
         _lookDir.set(0, 0, 1).applyEuler(_cameraEuler.set(0, characterRef.current.rotation.y, 0));
@@ -333,44 +435,53 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
       _idealOffset.applyAxisAngle(_upVector, orbitYawRef.current);
       _orbitAxis.crossVectors(_idealOffset, _upVector).normalize();
       _idealOffset.applyAxisAngle(_orbitAxis, orbitPitchRef.current);
-      _targetPos.copy(smoothedPos.current).add(_idealOffset);
+      _targetPos.copy(cameraFocusPos.current).add(_idealOffset);
 
       // Build occluder list once; city geometry is static during gameplay.
       if (!occludersInitialized.current) {
-        const nextOccluders: THREE.Object3D[] = [];
-        scene.traverse((obj) => {
-          if (obj instanceof THREE.Mesh && obj.userData?.cameraOccluder) {
-            nextOccluders.push(obj);
-          }
-        });
-        cameraOccludersRef.current = nextOccluders;
-        occludersInitialized.current = true;
+        if (DISABLE_OCCLUSION) {
+          cameraOccludersRef.current = [];
+          occludersInitialized.current = true;
+        } else {
+          const nextOccluders: THREE.Mesh[] = [];
+          scene.traverse((obj) => {
+            if (obj instanceof THREE.Mesh && obj.userData?.cameraOccluder) {
+              const geometry = obj.geometry as BVHGeometry;
+              if (!geometry.boundsTree) {
+                geometry.computeBoundsTree?.();
+              }
+              nextOccluders.push(obj);
+            }
+          });
+          cameraOccludersRef.current = nextOccluders;
+          occludersInitialized.current = true;
+        }
       }
 
+      let occluded = false;
       // Run expensive occlusion checks at lower frequency to avoid stutter.
       occlusionElapsed.current += dt;
       if (occlusionElapsed.current >= 0.12) {
         const rayTargets = cameraOccludersRef.current;
 
         if (rayTargets.length > 0) {
-          _rayDir.copy(_targetPos).sub(smoothedPos.current).normalize();
-          const maxDist = _targetPos.distanceTo(smoothedPos.current);
+          _rayDir.copy(_targetPos).sub(cameraFocusPos.current).normalize();
+          const maxDist = _targetPos.distanceTo(cameraFocusPos.current);
 
-          _rayOrigin.copy(smoothedPos.current).add(_frontVector.set(0, 1.5, 0));
+          _rayOrigin.copy(cameraFocusPos.current).add(_frontVector.set(0, 1.5, 0));
           raycasterRef.current.set(_rayOrigin, _rayDir);
           raycasterRef.current.far = maxDist;
           raycasterRef.current.near = 0.5;
 
           const intersects = raycasterRef.current.intersectObjects(rayTargets, false);
-          let occluded = false;
 
           for (const hit of intersects) {
             if (hit.distance < maxDist && hit.distance > 1.5) {
               occludedCamTarget.current
-                .copy(smoothedPos.current)
+                .copy(cameraFocusPos.current)
                 .add(_frontVector.set(0, 1.5, 0))
                 .add(_rayDir.multiplyScalar(hit.distance - 0.8));
-              occludedCamTarget.current.y = Math.max(occludedCamTarget.current.y, smoothedPos.current.y + 3);
+              occludedCamTarget.current.y = Math.max(occludedCamTarget.current.y, cameraFocusPos.current.y + 3);
               occluded = true;
               break;
             }
@@ -386,15 +497,18 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
         occlusionElapsed.current = 0;
       }
 
-      _targetPos.copy(occludedCamTarget.current);
-      const camDamp = 1 - Math.exp(-12 * dt);
-      camera.position.lerp(_targetPos, camDamp);
-      camera.lookAt(_rayOrigin.copy(smoothedPos.current).add(_frontVector.set(0, 1.5, 0)));
+      if (DISABLE_OCCLUSION) {
+        camera.position.copy(_targetPos);
+      } else {
+        _targetPos.copy(occludedCamTarget.current);
+        const camDamp = 1 - Math.exp(-12 * dt);
+        camera.position.lerp(_targetPos, camDamp);
+      }
+      camera.lookAt(_rayOrigin.copy(cameraFocusPos.current).add(_frontVector.set(0, 1.5, 0)));
     } else if (cameraMode === 'topDown') {
-      _targetPos.copy(smoothedPos.current).add(_frontVector.set(0, 30, 0.01));
-      const camDamp = 1 - Math.exp(-12 * dt);
-      camera.position.lerp(_targetPos, camDamp);
-      camera.lookAt(smoothedPos.current);
+      _targetPos.copy(cameraFocusPos.current).add(_frontVector.set(0, 30, 0.01));
+      camera.position.copy(_targetPos);
+      camera.lookAt(cameraFocusPos.current);
     }
   });
 

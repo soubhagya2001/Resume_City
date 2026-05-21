@@ -15,7 +15,7 @@ const INTERNET_TEXTURES = {
 function useFarmTextures() {
   const textures = useTexture(INTERNET_TEXTURES);
 
-  useMemo(() => {
+  useEffect(() => {
     textures.grass.wrapS = THREE.RepeatWrapping;
     textures.grass.wrapT = THREE.RepeatWrapping;
     textures.grass.repeat.set(6, 6);
@@ -88,59 +88,75 @@ function yawTowardsTarget(fromX: number, fromZ: number, targetX: number, targetZ
 export function FarmBoundary({ size = 120 }: { size?: number }) {
   const half = size / 2;
   const postCount = Math.max(20, Math.floor(size / 4));
+  const postMeshRef = useRef<THREE.InstancedMesh>(null);
+  const railMeshRef = useRef<THREE.InstancedMesh>(null);
+  const transformHelper = useMemo(() => new THREE.Object3D(), []);
   const postPositions = useMemo(
     () => Array.from({ length: postCount + 1 }, (_, index) => -half + (index * size) / postCount),
     [half, postCount, size],
   );
 
+  const postTransforms = useMemo(() => {
+    const transforms: [number, number, number][] = [];
+    postPositions.forEach((value) => {
+      transforms.push([value, 0.8, -half]);
+      transforms.push([value, 0.8, half]);
+      transforms.push([-half, 0.8, value]);
+      transforms.push([half, 0.8, value]);
+    });
+    return transforms;
+  }, [half, postPositions]);
+
+  const railTransforms = useMemo(
+    () =>
+      [0.5, 1.05].flatMap((railY) => [
+        { position: [0, railY, -half] as [number, number, number], scale: [size, 0.11, 0.11] as [number, number, number] },
+        { position: [0, railY, half] as [number, number, number], scale: [size, 0.11, 0.11] as [number, number, number] },
+        { position: [-half, railY, 0] as [number, number, number], scale: [0.11, 0.11, size] as [number, number, number] },
+        { position: [half, railY, 0] as [number, number, number], scale: [0.11, 0.11, size] as [number, number, number] },
+      ]),
+    [half, size],
+  );
+
+  useEffect(() => {
+    if (!postMeshRef.current) return;
+
+    postTransforms.forEach((position, index) => {
+      transformHelper.position.set(position[0], position[1], position[2]);
+      transformHelper.rotation.set(0, 0, 0);
+      transformHelper.scale.set(1, 1, 1);
+      transformHelper.updateMatrix();
+      postMeshRef.current?.setMatrixAt(index, transformHelper.matrix);
+    });
+
+    postMeshRef.current.instanceMatrix.needsUpdate = true;
+  }, [postTransforms, transformHelper]);
+
+  useEffect(() => {
+    if (!railMeshRef.current) return;
+
+    railTransforms.forEach((transform, index) => {
+      transformHelper.position.set(...transform.position);
+      transformHelper.rotation.set(0, 0, 0);
+      transformHelper.scale.set(...transform.scale);
+      transformHelper.updateMatrix();
+      railMeshRef.current?.setMatrixAt(index, transformHelper.matrix);
+    });
+
+    railMeshRef.current.instanceMatrix.needsUpdate = true;
+  }, [railTransforms, transformHelper]);
+
   return (
     <group>
-      {postPositions.map((value, index) => (
-        <group key={`post-z-${index}`}>
-          <mesh position={[value, 0.8, -half]} castShadow>
-            <boxGeometry args={[0.18, 1.6, 0.18]} />
-            <meshStandardMaterial color="#92400e" roughness={0.88} />
-          </mesh>
-          <mesh position={[value, 0.8, half]} castShadow>
-            <boxGeometry args={[0.18, 1.6, 0.18]} />
-            <meshStandardMaterial color="#92400e" roughness={0.88} />
-          </mesh>
-        </group>
-      ))}
+      <instancedMesh ref={postMeshRef} args={[undefined, undefined, postTransforms.length]} castShadow>
+        <boxGeometry args={[0.18, 1.6, 0.18]} />
+        <meshStandardMaterial color="#92400e" roughness={0.88} />
+      </instancedMesh>
 
-      {postPositions.map((value, index) => (
-        <group key={`post-x-${index}`}>
-          <mesh position={[-half, 0.8, value]} castShadow>
-            <boxGeometry args={[0.18, 1.6, 0.18]} />
-            <meshStandardMaterial color="#92400e" roughness={0.88} />
-          </mesh>
-          <mesh position={[half, 0.8, value]} castShadow>
-            <boxGeometry args={[0.18, 1.6, 0.18]} />
-            <meshStandardMaterial color="#92400e" roughness={0.88} />
-          </mesh>
-        </group>
-      ))}
-
-      {[0.5, 1.05].map((railY) => (
-        <group key={`rail-${railY}`}>
-          <mesh position={[0, railY, -half]} castShadow>
-            <boxGeometry args={[size, 0.11, 0.11]} />
-            <meshStandardMaterial color="#b45309" roughness={0.82} />
-          </mesh>
-          <mesh position={[0, railY, half]} castShadow>
-            <boxGeometry args={[size, 0.11, 0.11]} />
-            <meshStandardMaterial color="#b45309" roughness={0.82} />
-          </mesh>
-          <mesh position={[-half, railY, 0]} castShadow>
-            <boxGeometry args={[0.11, 0.11, size]} />
-            <meshStandardMaterial color="#b45309" roughness={0.82} />
-          </mesh>
-          <mesh position={[half, railY, 0]} castShadow>
-            <boxGeometry args={[0.11, 0.11, size]} />
-            <meshStandardMaterial color="#b45309" roughness={0.82} />
-          </mesh>
-        </group>
-      ))}
+      <instancedMesh ref={railMeshRef} args={[undefined, undefined, railTransforms.length]} castShadow>
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial color="#b45309" roughness={0.82} />
+      </instancedMesh>
 
       {[[-half, -half], [half, -half], [-half, half], [half, half]].map(([x, z], index) => (
         <mesh key={`corner-tree-${index}`} position={[x * 0.92, 1.1, z * 0.92]} castShadow>

@@ -67,8 +67,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void prefetchGithubProjects(FARM_GITHUB_USERNAME).catch(() => {
-      // Best-effort prefetch; farm scene still has fallback loading behavior.
+    // Prefetch GitHub projects on app start to avoid delays when entering farm
+    prefetchGithubProjects(FARM_GITHUB_USERNAME).catch((err) => {
+      console.warn('GitHub projects prefetch failed (will retry on farm entry):', err);
     });
   }, []);
 

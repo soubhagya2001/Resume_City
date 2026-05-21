@@ -3,6 +3,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { resumeProfile } from '../../data/resumeData';
+import { useGameStore } from '../../store';
 import { fetchGithubProjects, getCachedGithubProjects } from './githubProjects';
 import {
   AnimalHut,
@@ -21,6 +22,8 @@ import type { GithubProjectInfo, LanguageFieldData } from './types';
 
 const FIELD_SPACING = 19;
 const FIELD_SIZE = 13.6;
+const CHUNK_SIZE = 24;
+const CHUNK_RADIUS = 1;
 const WATER_SOURCE: [number, number, number] = [-28, 0.02, -8];
 const FARMHOUSE_POSITION: [number, number, number] = [0, 0, -14];
 const ANIMAL_HUTS = [
@@ -33,6 +36,24 @@ const ANIMAL_HOUSE_AVOID_ZONES = ANIMAL_HUTS.map((hut) => ({
   z: hut.position[2],
   radius: 2.55,
 }));
+
+function getChunkCoord(value: number) {
+  return Math.floor(value / CHUNK_SIZE);
+}
+
+function getChunkKey(x: number, z: number) {
+  return `${x}:${z}`;
+}
+
+function isChunkNearPlayer(
+  position: [number, number, number],
+  playerChunk: { x: number; z: number },
+  radius = CHUNK_RADIUS,
+) {
+  const chunkX = getChunkCoord(position[0]);
+  const chunkZ = getChunkCoord(position[2]);
+  return Math.abs(chunkX - playerChunk.x) <= radius && Math.abs(chunkZ - playerChunk.z) <= radius;
+}
 
 function buildFallbackProjects(): GithubProjectInfo[] {
   return resumeProfile.projects.map((project, index) => ({
@@ -75,6 +96,7 @@ export function ProjectFarmWorld({
   githubUsername: string;
   onReturnToCity: () => void;
 }) {
+  const playerPosition = useGameStore((state) => state.playerPosition);
   const initialCachedProjects = getCachedGithubProjects(githubUsername);
   const [projects, setProjects] = useState<GithubProjectInfo[]>(initialCachedProjects ?? []);
   const [isLoading, setIsLoading] = useState(initialCachedProjects === null);
@@ -126,7 +148,20 @@ export function ProjectFarmWorld({
     };
   }, [githubUsername]);
 
-  const languageFields = useMemo(() => groupProjectsByLanguage(projects), [projects]);
+  const languageFields = useMemo(() => {
+    if (projects.length === 0 && isLoading) {
+      // Show placeholder fields while loading to avoid white screen
+      return [
+        { language: 'TypeScript', projects: [] },
+        { language: 'JavaScript', projects: [] },
+        { language: 'Python', projects: [] },
+        { language: 'Go', projects: [] },
+        { language: 'React', projects: [] },
+        { language: 'Rust', projects: [] },
+      ];
+    }
+    return groupProjectsByLanguage(projects);
+  }, [projects, isLoading]);
 
   const { minCommit, maxCommit } = useMemo(() => {
     if (projects.length === 0) {
@@ -185,7 +220,82 @@ export function ProjectFarmWorld({
   const boundarySize = boundaryHalfSize * 2;
   const groundSize = Math.max(260, boundarySize + 30);
 
-  useMemo(() => {
+  const playerChunk = useMemo(
+    () => ({
+      x: getChunkCoord(playerPosition[0]),
+      z: getChunkCoord(playerPosition[2]),
+    }),
+    [playerPosition],
+  );
+
+  const chunkedFieldLayouts = useMemo(
+    () =>
+      fieldLayouts.map((field) => ({
+        ...field,
+        chunkX: getChunkCoord(field.position[0]),
+        chunkZ: getChunkCoord(field.position[2]),
+        chunkKey: getChunkKey(getChunkCoord(field.position[0]), getChunkCoord(field.position[2])),
+      })),
+    [fieldLayouts],
+  );
+
+  const visibleFieldLayouts = useMemo(
+    () => chunkedFieldLayouts.filter((field) => isChunkNearPlayer(field.position, playerChunk)),
+    [chunkedFieldLayouts, playerChunk],
+  );
+
+  const visibleFieldPositions = useMemo(
+    () => visibleFieldLayouts.map((field) => field.position),
+    [visibleFieldLayouts],
+  );
+
+  const visibleDecorations = useMemo(
+    () => ({
+      windmill: isChunkNearPlayer([-46, 0, 18], playerChunk),
+      scarecrow: isChunkNearPlayer([-12, 0, -28], playerChunk),
+      hayBaleA: isChunkNearPlayer([18, 0, -30], playerChunk),
+      hayBaleB: isChunkNearPlayer([34, 0, -24], playerChunk),
+      vegetableA: isChunkNearPlayer([-40, 0, -24], playerChunk),
+      vegetableB: isChunkNearPlayer([8, 0, -32], playerChunk),
+      waterFacility: isChunkNearPlayer(WATER_SOURCE, playerChunk),
+      huts: ANIMAL_HUTS.map((hut) => ({ ...hut, visible: isChunkNearPlayer(hut.position, playerChunk) })),
+      animals: [
+        { type: 'hen' as const, position: [49, 0, -16] as [number, number, number], roamRadius: 1.8 },
+        { type: 'hen' as const, position: [45, 0, -20] as [number, number, number], roamRadius: 1.5 },
+        { type: 'pig' as const, position: [57, 0, -6] as [number, number, number], roamRadius: 1.8 },
+        { type: 'pig' as const, position: [52, 0, -2] as [number, number, number], roamRadius: 1.4 },
+        { type: 'cow' as const, position: [49, 0, 8] as [number, number, number], roamRadius: 1.9 },
+        { type: 'cow' as const, position: [44, 0, 11] as [number, number, number], roamRadius: 1.5 },
+      ].map((animal) => ({ ...animal, visible: isChunkNearPlayer(animal.position, playerChunk, 2) })),
+    }),
+    [playerChunk],
+  );
+
+  const visibleProps = useMemo(
+    () => ({
+      shouldLoadWaterFacility: visibleDecorations.waterFacility,
+      shouldLoadWindmill: visibleDecorations.windmill,
+      shouldLoadScarecrow: visibleDecorations.scarecrow,
+      shouldLoadHayA: visibleDecorations.hayBaleA,
+      shouldLoadHayB: visibleDecorations.hayBaleB,
+      shouldLoadVegA: visibleDecorations.vegetableA,
+      shouldLoadVegB: visibleDecorations.vegetableB,
+    }),
+    [visibleDecorations],
+  );
+
+  const visibleChunks = useMemo(() => {
+    const chunkMap = new Map<string, typeof visibleFieldLayouts>();
+    visibleFieldLayouts.forEach((field) => {
+      const current = chunkMap.get(field.chunkKey) ?? [];
+      current.push(field);
+      chunkMap.set(field.chunkKey, current);
+    });
+
+    return [...chunkMap.entries()].map(([chunkKey, fields]) => ({ chunkKey, fields }));
+  }, [visibleFieldLayouts]);
+
+  useEffect(() => {
     grassTexture.wrapS = THREE.RepeatWrapping;
     grassTexture.wrapT = THREE.RepeatWrapping;
 
@@ -240,48 +350,59 @@ export function ProjectFarmWorld({
         </RigidBody>
       ))}
 
-      {fieldLayouts.map((field) => (
-        <LanguageField
-          key={`field-${field.language}`}
-          position={field.position}
-          language={field.language}
-          projects={field.projects}
-          minCommit={minCommit}
-          maxCommit={maxCommit}
-          farmHousePosition={FARMHOUSE_POSITION}
-        />
+      {visibleChunks.map((chunk) => (
+        <group key={`farm-chunk-${chunk.chunkKey}`}>
+          {chunk.fields.map((field) => (
+            <LanguageField
+              key={`field-${field.language}`}
+              position={field.position}
+              language={field.language}
+              projects={field.projects}
+              minCommit={minCommit}
+              maxCommit={maxCommit}
+              farmHousePosition={FARMHOUSE_POSITION}
+            />
+          ))}
+        </group>
       ))}
 
-      <FarmIrrigationNetwork source={WATER_SOURCE} targets={fieldLayouts.map((field) => field.position)} />
+      <FarmIrrigationNetwork source={WATER_SOURCE} targets={visibleFieldPositions} />
 
-      <WaterFacility position={WATER_SOURCE} />
+      {visibleProps.shouldLoadWaterFacility ? <WaterFacility position={WATER_SOURCE} /> : null}
 
-      <Windmill position={[-46, 0, 18]} />
-      <Scarecrow position={[-12, 0, -28]} />
-      <HayBaleStack position={[18, 0, -30]} />
-      <HayBaleStack position={[34, 0, -24]} />
-      <VegetablePatch position={[-40, 0, -24]} size={[7.6, 4.6]} />
-      <VegetablePatch position={[8, 0, -32]} size={[6.4, 4]} />
+      {visibleProps.shouldLoadWindmill ? <Windmill position={[-46, 0, 18]} /> : null}
+      {visibleProps.shouldLoadScarecrow ? <Scarecrow position={[-12, 0, -28]} /> : null}
+      {visibleProps.shouldLoadHayA ? <HayBaleStack position={[18, 0, -30]} /> : null}
+      {visibleProps.shouldLoadHayB ? <HayBaleStack position={[34, 0, -24]} /> : null}
+      {visibleProps.shouldLoadVegA ? <VegetablePatch position={[-40, 0, -24]} size={[7.6, 4.6]} /> : null}
+      {visibleProps.shouldLoadVegB ? <VegetablePatch position={[8, 0, -32]} size={[6.4, 4]} /> : null}
 
-      {ANIMAL_HUTS.map((hut) => (
-        <AnimalHut key={`hut-${hut.label}`} position={hut.position} label={hut.label} color={hut.color} />
-      ))}
+      {visibleDecorations.huts.map((hut) =>
+        hut.visible ? <AnimalHut key={`hut-${hut.label}`} position={hut.position} label={hut.label} color={hut.color} /> : null,
+      )}
 
-      {ANIMAL_HUTS.map((hut, index) => (
-        <RigidBody key={`hut-collider-${index}`} type="fixed" colliders="cuboid" position={[hut.position[0], 1.16, hut.position[2]]}>
-          <mesh visible={false}>
-            <boxGeometry args={[4.35, 2.35, 3.55]} />
-            <meshBasicMaterial transparent opacity={0} />
-          </mesh>
-        </RigidBody>
-      ))}
+      {visibleDecorations.huts.map((hut, index) =>
+        hut.visible ? (
+          <RigidBody key={`hut-collider-${index}`} type="fixed" colliders="cuboid" position={[hut.position[0], 1.16, hut.position[2]]}>
+            <mesh visible={false}>
+              <boxGeometry args={[4.35, 2.35, 3.55]} />
+              <meshBasicMaterial transparent opacity={0} />
+            </mesh>
+          </RigidBody>
+        ) : null,
+      )}
 
-      <FarmAnimal type="hen" position={[49, 0, -16]} roamRadius={1.8} avoidZones={ANIMAL_HOUSE_AVOID_ZONES} />
-      <FarmAnimal type="hen" position={[45, 0, -20]} roamRadius={1.5} avoidZones={ANIMAL_HOUSE_AVOID_ZONES} />
-      <FarmAnimal type="pig" position={[57, 0, -6]} roamRadius={1.8} avoidZones={ANIMAL_HOUSE_AVOID_ZONES} />
-      <FarmAnimal type="pig" position={[52, 0, -2]} roamRadius={1.4} avoidZones={ANIMAL_HOUSE_AVOID_ZONES} />
-      <FarmAnimal type="cow" position={[49, 0, 8]} roamRadius={1.9} avoidZones={ANIMAL_HOUSE_AVOID_ZONES} />
-      <FarmAnimal type="cow" position={[44, 0, 11]} roamRadius={1.5} avoidZones={ANIMAL_HOUSE_AVOID_ZONES} />
+      {visibleDecorations.animals.map((animal, index) =>
+        animal.visible ? (
+          <FarmAnimal
+            key={`${animal.type}-${index}`}
+            type={animal.type}
+            position={animal.position}
+            roamRadius={animal.roamRadius}
+            avoidZones={ANIMAL_HOUSE_AVOID_ZONES}
+          />
+        ) : null,
+      )}
 
       <Text
         position={[0, 7.2, -6.4]}

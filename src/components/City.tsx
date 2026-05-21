@@ -1,10 +1,11 @@
-import { Suspense, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Float, Sky, Stars, Text } from '@react-three/drei';
 import { RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { FluffyGrass } from './FluffyGrass';
 import { resumeData, type ResumeSectionId } from '../data/resumeData';
+import { useGameStore } from '../store';
 import {
   CITY_BOUNDARY,
   ROAD_CURVE_RADIUS,
@@ -13,7 +14,6 @@ import {
   ROAD_POSITIONS,
 } from './city/constants';
 import {
-  Bench,
   Cow,
   Building,
   Crosswalk,
@@ -23,9 +23,7 @@ import {
   Duck,
   Fence,
   FenceWall,
-  Hydrant,
   IntersectionPatch,
-  Mailbox,
   ParkingLot,
   Person,
   Road,
@@ -33,14 +31,192 @@ import {
   SeatedPerson,
   Shop,
   Sidewalk,
-  Streetlight,
   TalkingGroup,
   TrafficLight,
-  TrashCan,
   Tree,
 } from './city/CitySceneParts';
 
 export type EnvironmentMode = 'auto' | 'day' | 'evening' | 'night';
+
+type TreeInstance = {
+  position: [number, number, number];
+  scale: number;
+  round: boolean;
+};
+
+type CityPropInstance = {
+  position: [number, number, number];
+  rotation?: number;
+};
+
+function StaticTreeBatch({ trees }: { trees: TreeInstance[] }) {
+  const coneTrees = trees.filter((tree) => !tree.round);
+  const roundTrees = trees.filter((tree) => tree.round);
+  const coneTrunksRef = useRef<THREE.InstancedMesh>(null);
+  const coneCrownRef = useRef<THREE.InstancedMesh>(null);
+  const roundTrunksRef = useRef<THREE.InstancedMesh>(null);
+  const roundCrownRef = useRef<THREE.InstancedMesh>(null);
+  const helper = useMemo(() => new THREE.Object3D(), []);
+
+  useEffect(() => {
+    if (coneTrunksRef.current && coneCrownRef.current) {
+      coneTrees.forEach((tree, index) => {
+        const scale = tree.scale;
+        helper.position.set(tree.position[0], tree.position[1] + 1.2 * scale, tree.position[2]);
+        helper.rotation.set(0, 0, 0);
+        helper.scale.set(scale, scale, scale);
+        helper.updateMatrix();
+        coneTrunksRef.current?.setMatrixAt(index, helper.matrix);
+
+        helper.position.set(tree.position[0], tree.position[1] + 3.0 * scale, tree.position[2]);
+        helper.rotation.set(0, 0, 0);
+        helper.scale.set(scale, scale, scale);
+        helper.updateMatrix();
+        coneCrownRef.current?.setMatrixAt(index, helper.matrix);
+      });
+
+      coneTrunksRef.current.instanceMatrix.needsUpdate = true;
+      coneCrownRef.current.instanceMatrix.needsUpdate = true;
+    }
+
+    if (roundTrunksRef.current && roundCrownRef.current) {
+      roundTrees.forEach((tree, index) => {
+        const scale = tree.scale;
+        helper.position.set(tree.position[0], tree.position[1] + 1.0 * scale, tree.position[2]);
+        helper.rotation.set(0, 0, 0);
+        helper.scale.set(scale, scale, scale);
+        helper.updateMatrix();
+        roundTrunksRef.current?.setMatrixAt(index, helper.matrix);
+
+        helper.position.set(tree.position[0], tree.position[1] + 3.0 * scale, tree.position[2]);
+        helper.rotation.set(0, 0, 0);
+        helper.scale.set(scale, scale, scale);
+        helper.updateMatrix();
+        roundCrownRef.current?.setMatrixAt(index, helper.matrix);
+      });
+
+      roundTrunksRef.current.instanceMatrix.needsUpdate = true;
+      roundCrownRef.current.instanceMatrix.needsUpdate = true;
+    }
+  }, [coneTrees, helper, roundTrees]);
+
+  return (
+    <group>
+      {coneTrees.length > 0 ? (
+        <group>
+          <instancedMesh ref={coneTrunksRef} args={[undefined, undefined, coneTrees.length]} castShadow>
+            <cylinderGeometry args={[0.2, 0.35, 2.4, 6]} />
+            <meshStandardMaterial color="#78350f" roughness={0.9} />
+          </instancedMesh>
+          <instancedMesh ref={coneCrownRef} args={[undefined, undefined, coneTrees.length]} castShadow>
+            <coneGeometry args={[1.8, 2.5, 6]} />
+            <meshStandardMaterial color="#16a34a" flatShading />
+          </instancedMesh>
+        </group>
+      ) : null}
+
+      {roundTrees.length > 0 ? (
+        <group>
+          <instancedMesh ref={roundTrunksRef} args={[undefined, undefined, roundTrees.length]} castShadow>
+            <cylinderGeometry args={[0.15, 0.25, 2.0, 6]} />
+            <meshStandardMaterial color="#78350f" roughness={0.9} />
+          </instancedMesh>
+          <instancedMesh ref={roundCrownRef} args={[undefined, undefined, roundTrees.length]} castShadow>
+            <icosahedronGeometry args={[1.8, 1]} />
+            <meshStandardMaterial color="#16a34a" flatShading />
+          </instancedMesh>
+        </group>
+      ) : null}
+    </group>
+  );
+}
+
+function StaticCityFurnitureBatch({
+  benches,
+  hydrants,
+  mailboxes,
+  trashCans,
+  streetlights,
+}: {
+  benches: CityPropInstance[];
+  hydrants: CityPropInstance[];
+  mailboxes: CityPropInstance[];
+  trashCans: CityPropInstance[];
+  streetlights: CityPropInstance[];
+}) {
+  const helper = useMemo(() => new THREE.Object3D(), []);
+  const benchRef = useRef<THREE.InstancedMesh>(null);
+  const hydrantRef = useRef<THREE.InstancedMesh>(null);
+  const mailboxRef = useRef<THREE.InstancedMesh>(null);
+  const trashRef = useRef<THREE.InstancedMesh>(null);
+  const streetlightRef = useRef<THREE.InstancedMesh>(null);
+
+  useEffect(() => {
+    const writeInstances = (
+      mesh: THREE.InstancedMesh | null,
+      instances: CityPropInstance[],
+      scale: [number, number, number],
+      offsetY = 0,
+    ) => {
+      if (!mesh) return;
+
+      instances.forEach((instance, index) => {
+        helper.position.set(instance.position[0], instance.position[1] + offsetY, instance.position[2]);
+        helper.rotation.set(0, instance.rotation ?? 0, 0);
+        helper.scale.set(scale[0], scale[1], scale[2]);
+        helper.updateMatrix();
+        mesh.setMatrixAt(index, helper.matrix);
+      });
+
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+
+    writeInstances(benchRef.current, benches, [1, 1, 1]);
+    writeInstances(hydrantRef.current, hydrants, [1, 1, 1]);
+    writeInstances(mailboxRef.current, mailboxes, [1, 1, 1]);
+    writeInstances(trashRef.current, trashCans, [1, 1, 1]);
+    writeInstances(streetlightRef.current, streetlights, [1, 1, 1]);
+  }, [benches, hydrants, helper, mailboxes, streetlights, trashCans]);
+
+  return (
+    <group>
+      {benches.length > 0 ? (
+        <instancedMesh ref={benchRef} args={[undefined, undefined, benches.length]} castShadow>
+          <boxGeometry args={[1.8, 0.6, 0.5]} />
+          <meshStandardMaterial color="#92400e" roughness={0.9} />
+        </instancedMesh>
+      ) : null}
+
+      {hydrants.length > 0 ? (
+        <instancedMesh ref={hydrantRef} args={[undefined, undefined, hydrants.length]} castShadow>
+          <cylinderGeometry args={[0.12, 0.15, 0.7, 8]} />
+          <meshStandardMaterial color="#dc2626" />
+        </instancedMesh>
+      ) : null}
+
+      {mailboxes.length > 0 ? (
+        <instancedMesh ref={mailboxRef} args={[undefined, undefined, mailboxes.length]} castShadow>
+          <boxGeometry args={[0.4, 0.3, 0.25]} />
+          <meshStandardMaterial color="#1d4ed8" />
+        </instancedMesh>
+      ) : null}
+
+      {trashCans.length > 0 ? (
+        <instancedMesh ref={trashRef} args={[undefined, undefined, trashCans.length]} castShadow>
+          <cylinderGeometry args={[0.28, 0.26, 0.85, 14]} />
+          <meshStandardMaterial color="#374151" metalness={0.35} roughness={0.55} />
+        </instancedMesh>
+      ) : null}
+
+      {streetlights.length > 0 ? (
+        <instancedMesh ref={streetlightRef} args={[undefined, undefined, streetlights.length]} castShadow>
+          <cylinderGeometry args={[0.07, 0.1, 6, 12]} />
+          <meshStandardMaterial color="#111827" metalness={0.9} roughness={0.25} />
+        </instancedMesh>
+      ) : null}
+    </group>
+  );
+}
 
 interface CityProps {
   environmentMode?: EnvironmentMode;
@@ -48,6 +224,18 @@ interface CityProps {
 }
 
 const EDUCATION_GUIDE_POSITION: [number, number, number] = [13.4, 0, 17.02];
+const CITY_CHUNK_SIZE = 24;
+const CITY_CHUNK_RADIUS = 1;
+
+function getChunkCoord(value: number) {
+  return Math.floor(value / CITY_CHUNK_SIZE);
+}
+
+function isNearPlayer(position: [number, number, number], playerChunk: { x: number; z: number }, radius = CITY_CHUNK_RADIUS) {
+  const chunkX = getChunkCoord(position[0]);
+  const chunkZ = getChunkCoord(position[2]);
+  return Math.abs(chunkX - playerChunk.x) <= radius && Math.abs(chunkZ - playerChunk.z) <= radius;
+}
 
 export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps) {
   const ambientRef = useRef<THREE.AmbientLight>(null!);
@@ -136,6 +324,84 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
       contact: getSectionLabel('contact', 'CONTACT'),
     };
   }, []);
+
+  // Optimize store subscription: Only re-render City when the chunk changes.
+  const playerChunkX = useGameStore((state) => getChunkCoord(state.playerPosition[0]));
+  const playerChunkZ = useGameStore((state) => getChunkCoord(state.playerPosition[2]));
+  
+  const playerChunk = useMemo(
+    () => ({
+      x: playerChunkX,
+      z: playerChunkZ,
+    }),
+    [playerChunkX, playerChunkZ],
+  );
+
+  const chunkVisibility = useMemo(
+    () => ({
+      westBlock: isNearPlayer([-30, 0, 6], playerChunk),
+      eastBlock: isNearPlayer([30, 0, -13], playerChunk),
+      southDistrict: isNearPlayer([-4, 0, 30], playerChunk),
+      centerPark: isNearPlayer([-34, 0, -34], playerChunk),
+      outerDogs: isNearPlayer([-15, 0, -4], playerChunk, 2) || isNearPlayer([15, 0, 16], playerChunk, 2),
+      outerCows: isNearPlayer([40, 0, 34], playerChunk, 2) || isNearPlayer([-44, 0, 36], playerChunk, 2),
+      pedestrians: isNearPlayer([32, 0, -6], playerChunk, 2) || isNearPlayer([-34, 0, -30], playerChunk, 2),
+      scenicTrees: isNearPlayer([0, 0, 0], playerChunk, 2),
+      cityFurniture: isNearPlayer([0, 0, 0], playerChunk, 2),
+    }),
+    [playerChunk],
+  );
+
+  const cityFurniture = useMemo(
+    () => ({
+      benches: [
+        { position: [-13.2, 0, -2.8] as [number, number, number], rotation: 0 },
+        { position: [13.4, 0, 17] as [number, number, number], rotation: 0 },
+        { position: [-28, 0, 10] as [number, number, number], rotation: Math.PI / 2 },
+        { position: [28, 0, -10] as [number, number, number], rotation: -Math.PI / 2 },
+        { position: [6, 0, 0] as [number, number, number], rotation: -Math.PI / 2 },
+        { position: [-6, 0, 0] as [number, number, number], rotation: Math.PI / 2 },
+        { position: [0, 0, 6] as [number, number, number], rotation: 0 },
+      ],
+      hydrants: [
+        { position: [-16, 0, -8] as [number, number, number] },
+        { position: [16, 0, 8] as [number, number, number] },
+      ],
+      mailboxes: [
+        { position: [-25, 0, -5] as [number, number, number] },
+        { position: [25, 0, 5] as [number, number, number] },
+      ],
+      trashCans: [
+        { position: [-23, 0, -17] as [number, number, number] },
+        { position: [-3, 0, -17] as [number, number, number] },
+        { position: [15, 0, -11] as [number, number, number] },
+        { position: [-23, 0, 17] as [number, number, number], rotation: Math.PI / 3 },
+        { position: [-3, 0, 17] as [number, number, number] },
+        { position: [17, 0, 17] as [number, number, number], rotation: -Math.PI / 4 },
+        { position: [-36, 0, -4] as [number, number, number] },
+        { position: [36, 0, 4] as [number, number, number] },
+      ],
+      streetlights: [
+        { position: [-24, 0, -32] as [number, number, number], rotation: 0 },
+        { position: [24, 0, -32] as [number, number, number], rotation: Math.PI },
+        { position: [-24, 0, 32] as [number, number, number], rotation: 0 },
+        { position: [24, 0, 32] as [number, number, number], rotation: Math.PI },
+        { position: [-32, 0, -24] as [number, number, number], rotation: -Math.PI / 2 },
+        { position: [-32, 0, 24] as [number, number, number], rotation: Math.PI / 2 },
+        { position: [32, 0, -24] as [number, number, number], rotation: -Math.PI / 2 },
+        { position: [32, 0, 24] as [number, number, number], rotation: Math.PI / 2 },
+        { position: [-24, 0, -8] as [number, number, number], rotation: 0 },
+        { position: [24, 0, -8] as [number, number, number], rotation: Math.PI },
+        { position: [-24, 0, 8] as [number, number, number], rotation: 0 },
+        { position: [24, 0, 8] as [number, number, number], rotation: Math.PI },
+        { position: [-8, 0, -24] as [number, number, number], rotation: -Math.PI / 2 },
+        { position: [8, 0, -24] as [number, number, number], rotation: -Math.PI / 2 },
+        { position: [-8, 0, 24] as [number, number, number], rotation: Math.PI / 2 },
+        { position: [8, 0, 24] as [number, number, number], rotation: Math.PI / 2 },
+      ],
+    }),
+    [],
+  );
 
   useFrame((_, delta) => {
     if (environmentMode === 'auto') {
@@ -259,80 +525,55 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
       <ParkingLot position={[-10, 0, -20]} />
       <Building position={[10, 0, 10]} width={6.4} height={5.8} depth={6.4} color="#fde68a" label="HOME" design={1} />
       <ProjectFarmBillboard position={[16, 0, 14]} rotation={-Math.PI / 4} onTeleport={onEnterProjectFarm} />
-      <Shop position={[-34, 0, 10]} color="#f87171" label="CAFE" />
+      <Shop position={[-34, 0, 10]} color="#f87171" label="CAFE" simplified />
       <ParkingLot position={[-25, 0, 10]} rotation={Math.PI / 2} />
-      <Shop position={[34, 0, -10]} color="#fbbf24" label="BAKERY" />
+      <Shop position={[34, 0, -10]} color="#fbbf24" label="BAKERY" simplified />
       <ParkingLot position={[25, 0, -10]} rotation={Math.PI / 2} />
-      <Shop position={[-10, 0, 34]} color="#38bdf8" label="DINER" />
+      <Shop position={[-10, 0, 34]} color="#38bdf8" label="DINER" simplified />
       <ParkingLot position={[-10, 0, 25]} />
-      <Building position={[10, 0, -34]} width={5} height={7} depth={5} color="#f472b6" label="TOYS" design={2} />
+      <Building position={[10, 0, -34]} width={5} height={7} depth={5} color="#f472b6" label="TOYS" design={2} simplified />
       <ParkingLot position={[10, 0, -25]} />
 
       {/* Wayfinding boards around the center: west board is near TECH HQ lane, east board near HOME lane. */}
-      <DirectionSignboard
-        position={[-24, 0, -4]}
-        rotation={Math.PI / 2}
-        title="CITY ROUTE"
-        lines={[
-          `^|${sectionTitles.experience}|0.12 Km`,
-          `^|${sectionTitles.projects}|0.34 Km`,
-          `> |${sectionTitles.skills}|0.19 Km`,
-          `< |${sectionTitles.contact}|0.52 Km`,
-        ]}
-      />
-      <DirectionSignboard
-        position={[24, 0, 4]}
-        rotation={-Math.PI / 2}
-        title="RING ROAD GUIDE"
-        lines={[
-          `^|${sectionTitles.education}|0.18 Km`,
-          '^|CITY CENTER|0.09 Km',
-          `< |${sectionTitles.experience}|0.26 Km`,
-          `> |HOME / ${sectionTitles.skills}|0.15 Km`,
-        ]}
-      />
+      {chunkVisibility.westBlock ? (
+        <DirectionSignboard
+          position={[-24, 0, -4]}
+          rotation={Math.PI / 2}
+          title="CITY ROUTE"
+          lines={[
+            `^|${sectionTitles.experience}|0.12 Km`,
+            `^|${sectionTitles.projects}|0.34 Km`,
+            `> |${sectionTitles.skills}|0.19 Km`,
+            `< |${sectionTitles.contact}|0.52 Km`,
+          ]}
+        />
+      ) : null}
+      {chunkVisibility.eastBlock ? (
+        <DirectionSignboard
+          position={[24, 0, 4]}
+          rotation={-Math.PI / 2}
+          title="RING ROAD GUIDE"
+          lines={[
+            `^|${sectionTitles.education}|0.18 Km`,
+            '^|CITY CENTER|0.09 Km',
+            `< |${sectionTitles.experience}|0.26 Km`,
+            `> |HOME / ${sectionTitles.skills}|0.15 Km`,
+          ]}
+        />
+      ) : null}
 
-      {/* Streetlights ring every major junction and outer curved connectors. */}
-      {[
-        { position: [-24, 0, -32] as [number, number, number], rotation: 0 },
-        { position: [24, 0, -32] as [number, number, number], rotation: Math.PI },
-        { position: [-24, 0, 32] as [number, number, number], rotation: 0 },
-        { position: [24, 0, 32] as [number, number, number], rotation: Math.PI },
-        { position: [-32, 0, -24] as [number, number, number], rotation: -Math.PI / 2 },
-        { position: [-32, 0, 24] as [number, number, number], rotation: Math.PI / 2 },
-        { position: [32, 0, -24] as [number, number, number], rotation: -Math.PI / 2 },
-        { position: [32, 0, 24] as [number, number, number], rotation: Math.PI / 2 },
-        { position: [-24, 0, -8] as [number, number, number], rotation: 0 },
-        { position: [24, 0, -8] as [number, number, number], rotation: Math.PI },
-        { position: [-24, 0, 8] as [number, number, number], rotation: 0 },
-        { position: [24, 0, 8] as [number, number, number], rotation: Math.PI },
-        { position: [-8, 0, -24] as [number, number, number], rotation: -Math.PI / 2 },
-        { position: [8, 0, -24] as [number, number, number], rotation: -Math.PI / 2 },
-        { position: [-8, 0, 24] as [number, number, number], rotation: Math.PI / 2 },
-        { position: [8, 0, 24] as [number, number, number], rotation: Math.PI / 2 },
-      ].map((sl, i) => (
-        <Streetlight key={`streetlight-${i}`} position={sl.position} rotation={sl.rotation} nightFactorRef={nightFactorRef} />
-      ))}
+      {chunkVisibility.cityFurniture ? (
+        <StaticCityFurnitureBatch
+          benches={cityFurniture.benches}
+          hydrants={cityFurniture.hydrants}
+          mailboxes={cityFurniture.mailboxes}
+          trashCans={cityFurniture.trashCans}
+          streetlights={cityFurniture.streetlights}
+        />
+      ) : null}
 
       {/* Street furniture cluster near homes/shops and beside central signboards. */}
-      <Bench position={[-13.2, 0, -2.8]} rotation={0} />
-      <Bench position={[13.4, 0, 17]} rotation={0} />
       <SeatedPerson position={EDUCATION_GUIDE_POSITION} rotation={0} color="#0ea5e9" />
-      <Bench position={[-28, 0, 10]} rotation={Math.PI / 2} />
-      <Bench position={[28, 0, -10]} rotation={-Math.PI / 2} />
-      <Hydrant position={[-16, 0, -8]} />
-      <Hydrant position={[16, 0, 8]} />
-      <Mailbox position={[-25, 0, -5]} />
-      <Mailbox position={[25, 0, 5]} />
-
-      <TrashCan position={[-23, 0, -17]} />
-      <TrashCan position={[-3, 0, -17]} />
-      <TrashCan position={[15, 0, -11]} />
-      <TrashCan position={[-23, 0, 17]} rotation={Math.PI / 3} />
-      <TrashCan position={[-3, 0, 17]} />
-      <TrashCan position={[17, 0, 17]} rotation={-Math.PI / 4} />
-      <TrashCan position={[-36, 0, -4]} />
-      <TrashCan position={[36, 0, 4]} />
 
       {/* Traffic lights placed at the center and two diagonal four-way intersections. */}
       <TrafficLight position={[-20 + 4.4, 0, -20 + 4.4]} rotation={Math.PI} nightFactorRef={nightFactorRef} />
@@ -389,7 +630,8 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
       />
 
       {/* South-west corner park landmark with fountain, benches, ducks, and fences. */}
-      <group position={[-34, 0, -34]}>
+      {chunkVisibility.centerPark ? (
+        <group position={[-34, 0, -34]}>
         <group>
           <mesh position={[0, 0.4, 0]} castShadow>
             <cylinderGeometry args={[3, 3, 0.8, 24]} />
@@ -418,9 +660,28 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
           );
         })}
 
-        <Bench position={[6, 0, 0]} rotation={-Math.PI / 2} />
-        <Bench position={[-6, 0, 0]} rotation={Math.PI / 2} />
-        <Bench position={[0, 0, 6]} rotation={0} />
+        {[
+          { position: [6, 0, 0] as [number, number, number], rotation: -Math.PI / 2 },
+          { position: [-6, 0, 0] as [number, number, number], rotation: Math.PI / 2 },
+          { position: [0, 0, 6] as [number, number, number], rotation: 0 },
+        ].map((bench, index) => (
+          <group key={`park-bench-${index}`} position={bench.position} rotation={[0, bench.rotation, 0]}>
+            <mesh position={[0, 0.45, 0]} castShadow>
+              <boxGeometry args={[1.8, 0.08, 0.5]} />
+              <meshStandardMaterial color="#92400e" roughness={0.9} />
+            </mesh>
+            <mesh position={[0, 0.8, -0.22]} castShadow>
+              <boxGeometry args={[1.8, 0.6, 0.06]} />
+              <meshStandardMaterial color="#92400e" roughness={0.9} />
+            </mesh>
+            {[-0.7, 0.7].map((x) => (
+              <mesh key={`park-bench-leg-${index}-${x}`} position={[x, 0.22, 0]} castShadow>
+                <boxGeometry args={[0.06, 0.44, 0.5]} />
+                <meshStandardMaterial color="#1c1917" />
+              </mesh>
+            ))}
+          </group>
+        ))}
         <Fence start={[-12, 0, 8]} end={[-8, 0, 12]} />
         <Fence start={[8, 0, 12]} end={[12, 0, 8]} />
         <TalkingGroup position={[8, 0, -7]} />
@@ -429,33 +690,34 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
         <Duck startPos={[1.5, 0.8, 1]} minZ={-2.2} maxZ={2.2} />
         <Duck startPos={[0, 0.8, -1.5]} minZ={-2.2} maxZ={2.2} />
       </group>
+      ) : null}
 
       {/* Animal roaming zones: dogs near roads, cows in wide outer grass fields. */}
-      <Dog startPos={[-15, 0, -4]} minX={-18} maxX={-11} />
-      <Dog startPos={[15, 0, 16]} minX={12} maxX={18} />
-      <Dog startPos={[-6, 0, 30]} minX={-15} maxX={-5} />
+      {chunkVisibility.outerDogs ? <Dog startPos={[-15, 0, -4]} minX={-18} maxX={-11} /> : null}
+      {chunkVisibility.outerDogs ? <Dog startPos={[15, 0, 16]} minX={12} maxX={18} /> : null}
+      {chunkVisibility.outerDogs ? <Dog startPos={[-6, 0, 30]} minX={-15} maxX={-5} /> : null}
 
-      <Cow startPos={[40, 0, 34]} roamRadius={2.8} />
-      <Cow startPos={[46, 0, 27]} roamRadius={2.3} />
-      <Cow startPos={[34, 0, 40]} roamRadius={2.5} />
-      <Cow startPos={[-44, 0, 36]} roamRadius={2.2} />
+      {chunkVisibility.outerCows ? <Cow startPos={[40, 0, 34]} roamRadius={2.8} /> : null}
+      {chunkVisibility.outerCows ? <Cow startPos={[46, 0, 27]} roamRadius={2.3} /> : null}
+      {chunkVisibility.outerCows ? <Cow startPos={[34, 0, 40]} roamRadius={2.5} /> : null}
+      {chunkVisibility.outerCows ? <Cow startPos={[-44, 0, 36]} roamRadius={2.2} /> : null}
 
       {/* Pedestrians are concentrated near block entries and around the park edges. */}
-      <Person position={[32, 0, -6]} rotation={-Math.PI / 4} color="#34d399" chatting />
-      <Person position={[31, 0, -5]} rotation={(3 * Math.PI) / 4} color="#60a5fa" chatting />
-      <Person position={[-12, 0, 30]} rotation={Math.PI / 2} color="#f472b6" />
-      <Person position={[-34, 0, -30]} rotation={Math.PI} color="#fbbf24" chatting />
-      <Person position={[-36, 0, -38]} rotation={Math.PI / 4} color="#e0f2fe" />
-      <Person position={[-11, 0, -4.5]} rotation={Math.PI / 6} color="#818cf8" />
+      {chunkVisibility.pedestrians ? <Person position={[32, 0, -6]} rotation={-Math.PI / 4} color="#34d399" chatting /> : null}
+      {chunkVisibility.pedestrians ? <Person position={[31, 0, -5]} rotation={(3 * Math.PI) / 4} color="#60a5fa" chatting /> : null}
+      {chunkVisibility.pedestrians ? <Person position={[-12, 0, 30]} rotation={Math.PI / 2} color="#f472b6" /> : null}
+      {chunkVisibility.pedestrians ? <Person position={[-34, 0, -30]} rotation={Math.PI} color="#fbbf24" chatting /> : null}
+      {chunkVisibility.pedestrians ? <Person position={[-36, 0, -38]} rotation={Math.PI / 4} color="#e0f2fe" /> : null}
+      {chunkVisibility.pedestrians ? <Person position={[-11, 0, -4.5]} rotation={Math.PI / 6} color="#818cf8" /> : null}
 
       {/* Scatter trees avoid roads/signboards and leave the south district sign area open. */}
-      {scatteredTrees.map((t, i) =>
-        t.round ? (
-          <RoundTree key={`st-${i}`} position={[t.x, 0, t.z]} scale={t.s} />
-        ) : (
-          <Tree key={`st-${i}`} position={[t.x, 0, t.z]} scale={t.s} />
-        ),
-      )}
+      {chunkVisibility.scenicTrees ? (
+        <StaticTreeBatch
+          trees={[
+            ...scatteredTrees.map((tree) => ({ position: [tree.x, 0, tree.z] as [number, number, number], scale: tree.s, round: tree.round })),
+          ]}
+        />
+      ) : null}
 
       {/* Perimeter walls define the playable city boundary. */}
       <FenceWall position={[0, 0, -CITY_BOUNDARY]} rotY={0} length={CITY_BOUNDARY * 2 + 2} />

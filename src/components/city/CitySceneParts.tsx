@@ -98,6 +98,7 @@ export function Building({
   color,
   label,
   design = 1,
+  simplified = false,
 }: {
   position: [number, number, number];
   width: number;
@@ -106,13 +107,14 @@ export function Building({
   color: string;
   label?: string;
   design?: 1 | 2 | 3;
+  simplified?: boolean;
 }) {
   const isTall = height > 10;
   const roofColor = isTall ? '#1e293b' : '#7f1d1d';
   const trimColor = isTall ? '#475569' : '#7c2d12';
-  const windowRows = Math.floor(height / 2.8);
-  const windowCols = Math.max(1, Math.floor(width / 1.8));
-  const sideWindowCols = Math.max(1, Math.floor(depth / 1.8));
+  const windowRows = simplified ? 0 : Math.floor(height / 2.8);
+  const windowCols = simplified ? 0 : Math.max(1, Math.floor(width / 1.8));
+  const sideWindowCols = simplified ? 0 : Math.max(1, Math.floor(depth / 1.8));
 
   const windowStates = useMemo(
     () => ({
@@ -408,12 +410,14 @@ export function Shop({
   position,
   color,
   label,
+  simplified = false,
 }: {
   position: [number, number, number];
   color: string;
   label: string;
+  simplified?: boolean;
 }) {
-  return <Building position={position} width={5} height={5} depth={5} color={color} label={label} />;
+  return <Building position={position} width={5} height={5} depth={5} color={color} label={label} simplified={simplified} />;
 }
 
 export function Streetlight({
@@ -448,7 +452,7 @@ export function Streetlight({
   });
 
   return (
-    <RigidBody type="fixed" position={position} rotation={[0, rotation, 0]} colliders="cuboid">
+    <RigidBody type="fixed" position={position} rotation={[0, rotation, 0]} colliders="ball">
       <group>
         <mesh position={[0, 3, 0]} castShadow>
           <cylinderGeometry args={[0.07, 0.1, 6, 12]} />
@@ -488,24 +492,22 @@ export function Streetlight({
 
 export function Bench({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
   return (
-    <RigidBody type="fixed" position={position} rotation={[0, rotation, 0]} colliders="cuboid">
-      <group>
-        <mesh position={[0, 0.45, 0]} castShadow>
-          <boxGeometry args={[1.8, 0.08, 0.5]} />
-          <meshStandardMaterial color="#92400e" roughness={0.9} />
+    <group position={position} rotation={[0, rotation, 0]}>
+      <mesh position={[0, 0.45, 0]} castShadow>
+        <boxGeometry args={[1.8, 0.08, 0.5]} />
+        <meshStandardMaterial color="#92400e" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 0.8, -0.22]} castShadow>
+        <boxGeometry args={[1.8, 0.6, 0.06]} />
+        <meshStandardMaterial color="#92400e" roughness={0.9} />
+      </mesh>
+      {[-0.7, 0.7].map((x) => (
+        <mesh key={x} position={[x, 0.22, 0]} castShadow>
+          <boxGeometry args={[0.06, 0.44, 0.5]} />
+          <meshStandardMaterial color="#1c1917" />
         </mesh>
-        <mesh position={[0, 0.8, -0.22]} castShadow>
-          <boxGeometry args={[1.8, 0.6, 0.06]} />
-          <meshStandardMaterial color="#92400e" roughness={0.9} />
-        </mesh>
-        {[-0.7, 0.7].map((x) => (
-          <mesh key={x} position={[x, 0.22, 0]} castShadow>
-            <boxGeometry args={[0.06, 0.44, 0.5]} />
-            <meshStandardMaterial color="#1c1917" />
-          </mesh>
-        ))}
-      </group>
-    </RigidBody>
+      ))}
+    </group>
   );
 }
 
@@ -1280,7 +1282,7 @@ export function TrafficLight({
   });
 
   return (
-    <RigidBody type="fixed" position={position} rotation={[0, rotation, 0]} colliders="cuboid">
+    <RigidBody type="fixed" position={position} rotation={[0, rotation, 0]} colliders="ball">
       <group>
         <mesh position={[0, 1.6, 0]} castShadow>
           <cylinderGeometry args={[0.06, 0.08, 3.2, 10]} />
@@ -1578,7 +1580,7 @@ export function DirectionSignboard({
   });
 
   return (
-    <RigidBody type="fixed" position={position} rotation={[0, rotation, 0]} colliders="cuboid">
+    <RigidBody type="fixed" position={position} rotation={[0, rotation, 0]} colliders="ball">
       <group>
         <mesh position={[0, 1.5, 0]} castShadow>
           <cylinderGeometry args={[0.14, 0.16, 3.0, 12]} />
