@@ -238,7 +238,7 @@ export const resumeData: ResumeSection[] = [
     type: 'education',
     content: educationContent,
     // East inner block, close to HOME and the RING ROAD GUIDE signboard.
-    position: [14, 0, 12],
+    position: [29, 0, 10],
     color: '#f59e0b',
     locationHint: 'Near HOME and just south-east of the center roads.',
   },

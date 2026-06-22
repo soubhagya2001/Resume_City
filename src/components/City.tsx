@@ -471,27 +471,33 @@ function StaticTreeBatch({ trees }: { trees: TreeInstance[] }) {
 
 function StaticCityFurnitureBatch({
   benches,
-  trashCans,
 }: {
   benches: CityPropInstance[];
-  trashCans: CityPropInstance[];
 }) {
   const helper = useMemo(() => new THREE.Object3D(), []);
-  const benchRef = useRef<THREE.InstancedMesh>(null);
-  const trashRef = useRef<THREE.InstancedMesh>(null);
+  const benchSeatRef = useRef<THREE.InstancedMesh>(null);
+  const benchBackRef = useRef<THREE.InstancedMesh>(null);
+  const benchLegRef = useRef<THREE.InstancedMesh>(null);
 
   useEffect(() => {
     const writeInstances = (
       mesh: THREE.InstancedMesh | null,
       instances: CityPropInstance[],
       scale: [number, number, number],
-      offsetY = 0,
+      offset: [number, number, number] = [0, 0, 0],
     ) => {
       if (!mesh) return;
 
       instances.forEach((instance, index) => {
-        helper.position.set(instance.position[0], instance.position[1] + offsetY, instance.position[2]);
-        helper.rotation.set(0, instance.rotation ?? 0, 0);
+        const rot = instance.rotation ?? 0;
+        const cosR = Math.cos(rot);
+        const sinR = Math.sin(rot);
+        helper.position.set(
+          instance.position[0] + offset[0] * cosR - offset[2] * sinR,
+          instance.position[1] + offset[1],
+          instance.position[2] + offset[0] * sinR + offset[2] * cosR,
+        );
+        helper.rotation.set(0, rot, 0);
         helper.scale.set(scale[0], scale[1], scale[2]);
         helper.updateMatrix();
         mesh.setMatrixAt(index, helper.matrix);
@@ -500,24 +506,58 @@ function StaticCityFurnitureBatch({
       mesh.instanceMatrix.needsUpdate = true;
     };
 
-    writeInstances(benchRef.current, benches, [1, 1, 1]);
-    writeInstances(trashRef.current, trashCans, [1, 1, 1]);
-  }, [benches, helper, trashCans]);
+    writeInstances(benchSeatRef.current, benches, [1, 1, 1], [0, 0.45, 0]);
+    writeInstances(benchBackRef.current, benches, [1, 1, 1], [0, 0.8, -0.22]);
+
+    if (benchLegRef.current) {
+      benches.forEach((bench, index) => {
+        const rot = bench.rotation ?? 0;
+        const cosR = Math.cos(rot);
+        const sinR = Math.sin(rot);
+        const legOffset = 0.7;
+
+        helper.position.set(
+          bench.position[0] - legOffset * cosR,
+          bench.position[1] + 0.22,
+          bench.position[2] - legOffset * sinR,
+        );
+        helper.rotation.set(0, rot, 0);
+        helper.scale.set(1, 1, 1);
+        helper.updateMatrix();
+        benchLegRef.current.setMatrixAt(index * 2, helper.matrix);
+
+        helper.position.set(
+          bench.position[0] + legOffset * cosR,
+          bench.position[1] + 0.22,
+          bench.position[2] + legOffset * sinR,
+        );
+        helper.rotation.set(0, rot, 0);
+        helper.scale.set(1, 1, 1);
+        helper.updateMatrix();
+        benchLegRef.current.setMatrixAt(index * 2 + 1, helper.matrix);
+      });
+
+      benchLegRef.current.instanceMatrix.needsUpdate = true;
+    }
+  }, [benches, helper]);
 
   return (
     <group>
       {benches.length > 0 ? (
-        <instancedMesh ref={benchRef} args={[undefined, undefined, benches.length]} castShadow frustumCulled={false}>
-          <boxGeometry args={[1.8, 0.6, 0.5]} />
-          <meshStandardMaterial color="#92400e" roughness={0.9} />
-        </instancedMesh>
-      ) : null}
-
-      {trashCans.length > 0 ? (
-        <instancedMesh ref={trashRef} args={[undefined, undefined, trashCans.length]} castShadow frustumCulled={false}>
-          <cylinderGeometry args={[0.28, 0.26, 0.85, 14]} />
-          <meshStandardMaterial color="#374151" metalness={0.35} roughness={0.55} />
-        </instancedMesh>
+        <>
+          <instancedMesh ref={benchSeatRef} args={[undefined, undefined, benches.length]} castShadow frustumCulled={false}>
+            <boxGeometry args={[1.8, 0.08, 0.5]} />
+            <meshStandardMaterial color="#92400e" roughness={0.9} />
+          </instancedMesh>
+          <instancedMesh ref={benchBackRef} args={[undefined, undefined, benches.length]} castShadow frustumCulled={false}>
+            <boxGeometry args={[1.8, 0.6, 0.06]} />
+            <meshStandardMaterial color="#92400e" roughness={0.9} />
+          </instancedMesh>
+          <instancedMesh ref={benchLegRef} args={[undefined, undefined, benches.length * 2]} castShadow frustumCulled={false}>
+            <boxGeometry args={[0.06, 0.44, 0.5]} />
+            <meshStandardMaterial color="#92400e" roughness={0.9} />
+          </instancedMesh>
+        </>
       ) : null}
     </group>
   );
@@ -674,17 +714,6 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
         { position: [8, 0, 4] as [number, number, number], rotation: -Math.PI / 2 },
         { position: [-8, 0, 4] as [number, number, number], rotation: Math.PI / 2 },
         { position: [4, 0, 8] as [number, number, number], rotation: 0 },
-      ],
-
-      trashCans: [
-        { position: [-23, 0, -17] as [number, number, number] },
-        { position: [-3, 0, -17] as [number, number, number] },
-        { position: [15, 0, -11] as [number, number, number] },
-        { position: [-23, 0, 17] as [number, number, number], rotation: Math.PI / 3 },
-        { position: [-3, 0, 17] as [number, number, number] },
-        { position: [17, 0, 17] as [number, number, number], rotation: -Math.PI / 4 },
-        { position: [-36, 0, -4] as [number, number, number] },
-        { position: [36, 0, 4] as [number, number, number] },
       ],
     }),
     [],
@@ -851,7 +880,6 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
       {chunkVisibility.cityFurniture ? (
         <StaticCityFurnitureBatch
           benches={cityFurniture.benches}
-          trashCans={cityFurniture.trashCans}
         />
       ) : null}
 

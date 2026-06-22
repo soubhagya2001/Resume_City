@@ -353,7 +353,7 @@ export function Player({
     // Preserve Y velocity for gravity and smooth X/Z acceleration.
     const currentVel = bodyRef.current.linvel();
     const isMoving = _direction.lengthSq() > 0.01;
-    const velBlend = 1 - Math.exp(-(isMoving ? 22 : 30) * dt);
+    const velBlend = 1 - Math.exp(-(isMoving ? 50 : 60) * dt);
     _desiredVel.set(_direction.x, currentVel.y, _direction.z);
 
     bodyRef.current.setLinvel({
