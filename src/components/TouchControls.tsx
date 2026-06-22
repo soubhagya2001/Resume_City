@@ -1,11 +1,12 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { setTouchMove, triggerView, triggerRide } from '../utils/touchInput';
+import type { DeviceType } from '../utils/useDeviceType';
 
 const JOYSTICK_SIZE = 110;
 const KNOB_SIZE = 44;
 const DEAD_ZONE = 0.15;
 
-export function TouchControls() {
+export function TouchControls({ device, isNearVehicle }: { device: DeviceType; isNearVehicle: boolean }) {
   const joystickRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const activePointerId = useRef(-1);
@@ -90,11 +91,11 @@ export function TouchControls() {
 
   return (
     <div className="absolute inset-0 z-10 pointer-events-none" style={{ touchAction: 'none' }}>
-      {/* Joystick area - left side */}
-      <div className="absolute left-6 bottom-28 pointer-events-auto">
+      {/* Joystick area - center bottom */}
+      <div className="absolute left-1/2 -translate-x-1/2 bottom-8 flex items-end gap-4 pointer-events-auto">
         <div
           ref={joystickRef}
-          className="rounded-full bg-white/20 backdrop-blur-sm border border-white/30 shadow-lg"
+          className="rounded-full bg-white/20 backdrop-blur-sm border border-white/30 shadow-lg shrink-0"
           style={{ width: JOYSTICK_SIZE, height: JOYSTICK_SIZE, touchAction: 'none' }}
         >
           <div
@@ -108,22 +109,26 @@ export function TouchControls() {
             }}
           />
         </div>
+
+        {/* Ride button appears only when near a vehicle */}
+        {isNearVehicle && (
+          <TouchButton
+            label="F"
+            sublabel="Ride"
+            onTap={triggerRide}
+          />
+        )}
       </div>
 
-      {/* Action buttons - right side */}
-      <div className="absolute right-6 bottom-28 flex flex-col gap-3 pointer-events-auto" style={{ touchAction: 'none' }}>
-        <TouchButton
-          label="V"
-          sublabel="View"
-          onTap={triggerView}
-        />
-        <TouchButton
-          label="F"
-          sublabel="Ride"
-          onTap={triggerRide}
-        />
-      </div>
-
+      {device === 'tablet' && (
+        <div className="absolute right-6 bottom-28 flex flex-col gap-3 pointer-events-auto" style={{ touchAction: 'none' }}>
+          <TouchButton
+            label="V"
+            sublabel="View"
+            onTap={triggerView}
+          />
+        </div>
+      )}
     </div>
   );
 }

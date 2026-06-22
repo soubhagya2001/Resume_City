@@ -21,6 +21,7 @@ import { useGameStore } from './store';
 import { prefetchGithubProjects } from './components/project-farm/githubProjects';
 import { TouchControls } from './components/TouchControls';
 import { onTouchRide, onTouchView } from './utils/touchInput';
+import { useDeviceType } from './utils/useDeviceType';
 
 const RIDE_DISTANCE = 6;
 const FARM_GITHUB_USERNAME = 'soubhagya2001';
@@ -53,16 +54,14 @@ export default function App() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [cameraMode, setCameraMode] = useState<'firstPerson' | 'thirdPerson' | 'topDown'>('thirdPerson');
   const [environmentMode, setEnvironmentMode] = useState<EnvironmentMode>('day');
-  const [showSettings, setShowSettings] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const device = useDeviceType();
 
   useEffect(() => {
     if (selectedSection) {
       setDialogOpen(true);
     }
   }, [selectedSection]);
-  const settingsPanelRef = useRef<HTMLDivElement | null>(null);
   const worldSwitchStartTimerRef = useRef<number | null>(null);
   const worldSwitchEndTimerRef = useRef<number | null>(null);
   const worldTransitionTokenRef = useRef(0);
@@ -98,23 +97,6 @@ export default function App() {
       console.warn('GitHub projects prefetch failed (will retry on farm entry):', err);
     });
   }, []);
-
-  useEffect(() => {
-    if (!showSettings) return;
-
-    const handleOutsideClick = (event: MouseEvent) => {
-      const target = event.target as Node | null;
-      if (!target) return;
-
-      if (settingsPanelRef.current?.contains(target)) return;
-      if (settingsButtonRef.current?.contains(target)) return;
-
-      setShowSettings(false);
-    };
-
-    window.addEventListener('mousedown', handleOutsideClick);
-    return () => window.removeEventListener('mousedown', handleOutsideClick);
-  }, [showSettings]);
 
   const clearWorldTransitionTimers = () => {
     if (worldSwitchStartTimerRef.current !== null) {
@@ -327,12 +309,10 @@ export default function App() {
 
   const handleEnterProjectFarm = () => {
     setSelectedSection(null);
-    setShowSettings(false);
   };
 
   const handleReturnToCity = () => {
     setSelectedSection(null);
-    setShowSettings(false);
   };
 
   const handleSelectSection = (section: ResumeSection) => {
@@ -361,7 +341,7 @@ export default function App() {
       />
 
       {/* Touch controls for mobile */}
-      {!showInstructions && isLoaded ? <TouchControls /> : null}
+      {device !== 'desktop' && !showInstructions && isLoaded ? <TouchControls device={device} isNearVehicle={isNearVehicle} /> : null}
 
       {/* Minimal Playful UI Overlay */}
       <div className="absolute top-8 left-8 z-10 pointer-events-none">
@@ -381,60 +361,12 @@ export default function App() {
         </div>
       ) : null}
 
-      <div className="absolute top-8 right-8 z-20 flex flex-col items-end gap-2">
-        <div className="flex gap-2">
-          {(['firstPerson', 'thirdPerson', 'topDown'] as const).map((mode) => (
-            <button
-              key={mode}
-              onClick={() => setCameraMode(mode)}
-              className={`px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all shadow-sm ${
-                cameraMode === mode
-                  ? 'bg-[#ff6b6b] text-white scale-105'
-                  : 'bg-white text-[#2d3436] hover:bg-[#f1f2f6]'
-              }`}
-            >
-              {mode.replace(/([A-Z])/g, ' $1')}
-            </button>
-          ))}
-
-          <button
-            ref={settingsButtonRef}
-            onClick={() => setShowSettings((v) => !v)}
-            className="px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all shadow-sm bg-[#2d3436] text-white hover:bg-[#1f2426]"
-          >
-            Settings
-          </button>
-        </div>
-
-        <AnimatePresence>
-          {showSettings && (
-            <motion.div
-              ref={settingsPanelRef}
-              initial={{ opacity: 0, y: -6, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.98 }}
-              className="bg-white/95 backdrop-blur-sm rounded-2xl shadow-xl border border-[#e5e7eb] p-4 w-64"
-            >
-              <p className="text-[#2d3436] font-black text-xs uppercase tracking-wider mb-2">Environment</p>
-              <div className="grid grid-cols-2 gap-2">
-                {(['auto', 'day', 'evening', 'night'] as EnvironmentMode[]).map((mode) => (
-                  <button
-                    key={mode}
-                    onClick={() => setEnvironmentMode(mode)}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${
-                      environmentMode === mode
-                        ? 'bg-[#ff6b6b] text-white'
-                        : 'bg-[#f3f4f6] text-[#374151] hover:bg-[#e5e7eb]'
-                    }`}
-                  >
-                    {mode}
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+      <SettingsMenu
+        cameraMode={cameraMode}
+        setCameraMode={setCameraMode}
+        environmentMode={environmentMode}
+        setEnvironmentMode={setEnvironmentMode}
+      />
 
       {SHOW_POSITION_BUTTON ? (
         <button
@@ -450,7 +382,7 @@ export default function App() {
 
       {/* Vehicle Interaction Prompt */}
       <AnimatePresence>
-        {controlMode === 'player' && isNearVehicle && (
+        {device === 'desktop' && controlMode === 'player' && isNearVehicle && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -463,7 +395,7 @@ export default function App() {
             </div>
           </motion.div>
         )}
-        {controlMode === 'vehicle' && (
+        {device === 'desktop' && controlMode === 'vehicle' && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -537,37 +469,48 @@ export default function App() {
             exit={{ opacity: 0, scale: 0.9, filter: 'blur(10px)' }}
             className="absolute inset-0 z-20 flex items-center justify-center bg-black/20 backdrop-blur-sm"
           >
-            <div className="bg-white p-10 rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.1)] flex flex-col items-center gap-8 max-w-md text-center border-4 border-[#f1f2f6]">
+            <div className="bg-white p-8 sm:p-10 rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.1)] flex flex-col items-center gap-6 max-w-xs sm:max-w-md text-center border-4 border-[#f1f2f6]">
               <div>
                 <h2 className="text-3xl font-black text-[#2d3436] mb-2">Ready to explore?</h2>
-                <p className="text-[#636e72] font-medium">Use your keyboard or touch controls to walk around and discover my experience.</p>
+                <p className="text-[#636e72] font-medium text-sm sm:text-base">
+                  {device === 'phone'
+                    ? 'Use the on-screen controls to walk around and discover my experience.'
+                    : device === 'tablet'
+                      ? 'Use touch or keyboard to walk around and discover my experience.'
+                      : 'Use your keyboard to walk around and discover my experience.'}
+                </p>
               </div>
 
-              <div className="flex gap-6 flex-wrap justify-center">
-                <div className="flex flex-col items-center gap-2">
-                  <div className="flex flex-col items-center gap-1">
-                    <kbd className="w-12 h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">W</kbd>
-                    <div className="flex gap-1">
-                      <kbd className="w-12 h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">A</kbd>
-                      <kbd className="w-12 h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">S</kbd>
-                      <kbd className="w-12 h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">D</kbd>
+              {device === 'desktop' || device === 'tablet' ? (
+                <div className="flex gap-4 sm:gap-6 flex-wrap justify-center">
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="flex flex-col items-center gap-1">
+                      <kbd className="w-10 h-10 sm:w-12 sm:h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">W</kbd>
+                      <div className="flex gap-1">
+                        <kbd className="w-10 h-10 sm:w-12 sm:h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">A</kbd>
+                        <kbd className="w-10 h-10 sm:w-12 sm:h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">S</kbd>
+                        <kbd className="w-10 h-10 sm:w-12 sm:h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">D</kbd>
+                      </div>
                     </div>
+                    <span className="text-xs font-bold text-[#b2bec3] uppercase tracking-widest">Move</span>
                   </div>
-                  <span className="text-xs font-bold text-[#b2bec3] uppercase tracking-widest mt-2">Move</span>
+                  <div className="flex flex-col items-center gap-2 justify-end">
+                    <kbd className="w-10 h-10 sm:w-12 sm:h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">F</kbd>
+                    <span className="text-xs font-bold text-[#b2bec3] uppercase tracking-widest">Ride</span>
+                  </div>
+                  <div className="flex flex-col items-center gap-2 justify-end">
+                    <kbd className="w-10 h-10 sm:w-12 sm:h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">V</kbd>
+                    <span className="text-xs font-bold text-[#b2bec3] uppercase tracking-widest">View</span>
+                  </div>
                 </div>
-                <div className="flex flex-col items-center gap-2 justify-end">
-                  <kbd className="w-12 h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">F</kbd>
-                  <span className="text-xs font-bold text-[#b2bec3] uppercase tracking-widest mt-2">Ride</span>
+              ) : (
+                <div className="text-sm text-[#636e72] space-y-2">
+                  <p><span className="text-[#2d3436] font-bold">Left joystick</span> — Move around</p>
+                  <p><span className="text-[#2d3436] font-bold">V button</span> — Cycle camera view</p>
+                  <p><span className="text-[#2d3436] font-bold">F button</span> — Enter / Exit vehicle</p>
+                  <p className="text-[#b2bec3] text-xs pt-2">Drag on the right side of screen to orbit the camera</p>
                 </div>
-                <div className="flex flex-col items-center gap-2 justify-end">
-                  <kbd className="w-12 h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">V</kbd>
-                  <span className="text-xs font-bold text-[#b2bec3] uppercase tracking-widest mt-2">View</span>
-                </div>
-              </div>
-
-              <div className="text-xs text-[#636e72] font-medium border-t border-[#f1f2f6] pt-4 mt-2">
-                <span className="text-[#2d3436] font-bold">Mobile:</span> Use left joystick to move · Right buttons for Ride/View · Bottom jump button
-              </div>
+              )}
 
               <button
                 onClick={() => setShowInstructions(false)}
@@ -836,6 +779,94 @@ export default function App() {
           )}
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function SettingsMenu({
+  cameraMode,
+  setCameraMode,
+  environmentMode,
+  setEnvironmentMode,
+}: {
+  cameraMode: 'firstPerson' | 'thirdPerson' | 'topDown';
+  setCameraMode: (mode: 'firstPerson' | 'thirdPerson' | 'topDown') => void;
+  environmentMode: EnvironmentMode;
+  setEnvironmentMode: (mode: EnvironmentMode) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleClick);
+    return () => window.removeEventListener('mousedown', handleClick);
+  }, [open]);
+
+  return (
+    <div ref={menuRef} className="absolute top-8 right-8 z-20">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-10 h-10 rounded-full bg-[#2d3436] text-white shadow-lg flex items-center justify-center hover:bg-[#1f2426] active:scale-95 transition-all"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -6, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.95 }}
+            className="absolute top-12 right-0 bg-white/95 backdrop-blur-sm rounded-2xl shadow-xl border border-[#e5e7eb] p-3 w-56 flex flex-col gap-2"
+          >
+            <p className="text-[#2d3436] font-black text-[10px] uppercase tracking-wider px-1">Camera View</p>
+            <div className="flex gap-1.5">
+              {(['firstPerson', 'thirdPerson', 'topDown'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  onClick={() => { setCameraMode(mode); setOpen(false); }}
+                  className={`flex-1 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all ${
+                    cameraMode === mode
+                      ? 'bg-[#ff6b6b] text-white'
+                      : 'bg-[#f3f4f6] text-[#374151] hover:bg-[#e5e7eb]'
+                  }`}
+                >
+                  {mode.replace(/([A-Z])/g, ' $1')}
+                </button>
+              ))}
+            </div>
+
+            <hr className="border-[#e5e7eb] my-1" />
+
+            <p className="text-[#2d3436] font-black text-[10px] uppercase tracking-wider px-1">Environment</p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(['auto', 'day', 'evening', 'night'] as EnvironmentMode[]).map((mode) => (
+                <button
+                  key={mode}
+                  onClick={() => setEnvironmentMode(mode)}
+                  className={`px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider transition-all ${
+                    environmentMode === mode
+                      ? 'bg-[#ff6b6b] text-white'
+                      : 'bg-[#f3f4f6] text-[#374151] hover:bg-[#e5e7eb]'
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

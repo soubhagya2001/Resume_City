@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { promises as fs } from 'node:fs';
 import path from 'path';
-import {defineConfig, loadEnv} from 'vite';
+import {defineConfig} from 'vite';
 
 function createGithubProjectsCachePlugin() {
   const cacheFilePath = path.resolve(__dirname, './src/components/project-farm/githubData.json');
@@ -122,14 +122,10 @@ function createGithubProjectsCachePlugin() {
   };
 }
 
-export default defineConfig(({mode}) => {
-  const env = loadEnv(mode, '.', '');
+export default defineConfig(() => {
   return {
     base: '/Resume_City/',
     plugins: [react(), tailwindcss(), createGithubProjectsCachePlugin()],
-    define: {
-      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),

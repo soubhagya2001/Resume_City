@@ -31,7 +31,6 @@ jobs:
         env:
           VITE_GITHUB_TOKEN: ${{ secrets.VITE_GITHUB_TOKEN }}
           VITE_SHOW_POSITION_BUTTON: ${{ secrets.VITE_SHOW_POSITION_BUTTON }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 
       - uses: actions/upload-pages-artifact@v3
         with:
