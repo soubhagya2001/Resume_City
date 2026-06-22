@@ -2154,7 +2154,22 @@ export function LanguageField({
         projectBoardText={projectBoardText}
       />
 
-      <InstancedProjectPlants instances={plantInstances} />
+      {visibleProjects.map((project, index) => {
+        const row = Math.floor(index / cols);
+        const col = index % cols;
+        const offsetX = cols <= 1 ? 0 : -plantSpan / 2 + (col * plantSpan) / (cols - 1);
+        const offsetZ = rows <= 1 ? 0 : -plantSpan / 2 + (row * plantSpan) / (rows - 1);
+        return (
+          <ProjectPlant
+            key={`${language}-${project.id}`}
+            position={[offsetX, 0, offsetZ]}
+            project={project}
+            language={language}
+            minCommit={minCommit}
+            maxCommit={maxCommit}
+          />
+        );
+      })}
     </group>
   );
 }

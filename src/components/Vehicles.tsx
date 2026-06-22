@@ -410,6 +410,7 @@ interface VehicleProps {
 }
 
 const CITY_BOUNDARY = 56;
+const FARM_BOUNDARY_EXTEND = 165;
 
 export function Vehicle({ id, type, position, rotation = 0, color, cameraMode }: VehicleProps) {
   const bodyRef = useRef<RapierRigidBody>(null);
@@ -452,8 +453,9 @@ export function Vehicle({ id, type, position, rotation = 0, color, cameraMode }:
       z: angvel.z * 0.8,
     }, true);
 
-    // Boundary clamping
-    const clampedX = THREE.MathUtils.clamp(pos.x, -CITY_BOUNDARY, CITY_BOUNDARY);
+    // Boundary clamping - allow vehicles to enter farm (+X direction, up to farm offset)
+    const maxX = FARM_BOUNDARY_EXTEND;
+    const clampedX = THREE.MathUtils.clamp(pos.x, -CITY_BOUNDARY, maxX);
     const clampedZ = THREE.MathUtils.clamp(pos.z, -CITY_BOUNDARY, CITY_BOUNDARY);
     if (pos.x !== clampedX || pos.z !== clampedZ) {
       bodyRef.current.setTranslation({ x: clampedX, y: pos.y, z: clampedZ }, true);
