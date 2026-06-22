@@ -366,7 +366,7 @@ export default function App() {
       {/* Minimal Playful UI Overlay */}
       <div className="absolute top-8 left-8 z-10 pointer-events-none">
         <h1 className="text-4xl font-black tracking-tighter text-[#2d3436] drop-shadow-sm">
-          JOHN DOE
+          SOUBHAGYA PRUSTY
         </h1>
         <p className="text-[#636e72] font-medium tracking-wide text-sm mt-1">
           INTERACTIVE PORTFOLIO
