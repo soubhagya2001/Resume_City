@@ -57,7 +57,7 @@ export const useGameStore = create<GameState>((set) => ({
       };
     }),
 
-  playerPosition: [0, 2, 0],
+  playerPosition: [52, 2, 0],
   setPlayerPosition: (pos) =>
     set((state) => {
       const dx = state.playerPosition[0] - pos[0];

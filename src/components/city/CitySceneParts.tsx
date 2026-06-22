@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Float, Text } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { RigidBody } from '@react-three/rapier';
+import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { CAMERA_OCCLUDER, ROAD_WIDTH } from './constants';
 
@@ -1448,11 +1448,8 @@ export function FenceWall({
 }) {
   const numPosts = Math.floor(length / 4);
   return (
-    <RigidBody type="fixed" position={position} rotation={[0, rotY, 0]} colliders="cuboid">
-      <mesh position={[0, 10, 0]}>
-        <boxGeometry args={[length, 20, 1]} />
-        <meshStandardMaterial transparent opacity={0} />
-      </mesh>
+    <RigidBody type="fixed" position={position} rotation={[0, rotY, 0]} colliders={false}>
+      <CuboidCollider args={[length / 2, 1.0, 0.15]} position={[0, 1.0, 0]} />
 
       <mesh position={[0, 0.4, 0]} castShadow>
         <boxGeometry args={[length, 0.8, 0.6]} />

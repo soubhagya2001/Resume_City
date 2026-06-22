@@ -5,9 +5,9 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Experience, type WorldMode } from './components/Experience';
-import { Minimap } from './components/Minimap';
+
 import { type EnvironmentMode } from './components/City.tsx';
-import { ResumeSection, resumeProfile } from './data/resumeData';
+import { ResumeSection, resumeProfile, type WorkExperienceEntry, type EducationEntry, type CertificationEntry, type LanguageEntry, type ProjectEntry } from './data/resumeData';
 import {
   Dialog,
   DialogContent,
@@ -52,7 +52,14 @@ export default function App() {
   const [cameraMode, setCameraMode] = useState<'firstPerson' | 'thirdPerson' | 'topDown'>('thirdPerson');
   const [environmentMode, setEnvironmentMode] = useState<EnvironmentMode>('day');
   const [showSettings, setShowSettings] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (selectedSection) {
+      setDialogOpen(true);
+    }
+  }, [selectedSection]);
   const settingsPanelRef = useRef<HTMLDivElement | null>(null);
   const worldSwitchStartTimerRef = useRef<number | null>(null);
   const worldSwitchEndTimerRef = useRef<number | null>(null);
@@ -219,6 +226,23 @@ export default function App() {
     setEducationSlideIndex((prev) => (prev + direction + educationItems.length) % educationItems.length);
   };
 
+  // Education carousel arrow key navigation
+  useEffect(() => {
+    if (selectedSection?.id !== 'education') return;
+
+    const handleEduKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        moveEducationSlide(-1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        moveEducationSlide(1);
+      }
+    };
+    window.addEventListener('keydown', handleEduKey);
+    return () => window.removeEventListener('keydown', handleEduKey);
+  }, [selectedSection, educationSlideIndex, canSlideEducation]);
+
   const startWorldTransition = (targetMode: WorldMode) => {
     if (targetMode === worldMode) return;
 
@@ -254,13 +278,11 @@ export default function App() {
   const handleEnterProjectFarm = () => {
     setSelectedSection(null);
     setShowSettings(false);
-    startWorldTransition('project-farm');
   };
 
   const handleReturnToCity = () => {
     setSelectedSection(null);
     setShowSettings(false);
-    startWorldTransition('city');
   };
 
   const handleSelectSection = (section: ResumeSection) => {
@@ -271,6 +293,7 @@ export default function App() {
       setEducationSlideDirection(1);
     }
 
+    setDialogOpen(true);
     setSelectedSection(section);
   };
 
@@ -296,8 +319,6 @@ export default function App() {
           INTERACTIVE PORTFOLIO
         </p>
       </div>
-
-      {worldMode === 'city' ? <Minimap /> : null}
 
       {worldMode === 'project-farm' ? (
         <div className="absolute top-8 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
@@ -504,114 +525,258 @@ export default function App() {
 
       {/* Resume Details Dialog */}
       <Dialog
-        open={worldMode === 'city' && !!selectedSection}
-        onOpenChange={(open) => !open && setSelectedSection(null)}
+        open={worldMode === 'city' && dialogOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDialogOpen(false);
+            setTimeout(() => setSelectedSection(null), 150);
+          }
+        }}
       >
-        <DialogContent className="sm:max-w-[600px] bg-white border-0 rounded-[2rem] shadow-2xl p-0 overflow-hidden">
-          <div className="h-32 w-full relative" style={{ backgroundColor: selectedSection?.color || '#ff6b6b' }}>
-            <div className="absolute -bottom-10 left-8 w-20 h-20 bg-white rounded-2xl flex items-center justify-center shadow-lg rotate-3">
-              <div className="w-12 h-12 rounded-full" style={{ backgroundColor: selectedSection?.color || '#ff6b6b' }} />
-            </div>
-          </div>
-
-          <div className="p-8 pt-14">
-            <DialogHeader>
-              <DialogTitle className="text-3xl font-black text-[#2d3436]">
-                {selectedSection?.title}
-              </DialogTitle>
-              <DialogDescription className="text-[#636e72] font-medium text-base mt-2">
-                {selectedSection?.id === 'education'
-                  ? 'Browse my education journey through a sliding carousel.'
-                  : `Exploring the ${selectedSection?.type} section of my professional journey.`}
-              </DialogDescription>
-            </DialogHeader>
-
-            {selectedSection?.id === 'education' ? (
-              <div className="mt-6">
-                <div className="relative min-h-[240px] overflow-hidden rounded-2xl border border-[#e2e8f0] bg-gradient-to-br from-[#f8fbff] via-white to-[#f1f5f9] p-5 shadow-inner">
-                  <AnimatePresence mode="wait" initial={false}>
-                    {activeEducation ? (
-                      <motion.div
-                        key={`edu-${educationSlideIndex}`}
-                        initial={{ opacity: 0, x: educationSlideDirection > 0 ? 56 : -56 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: educationSlideDirection > 0 ? -56 : 56 }}
-                        transition={{ duration: 0.24, ease: 'easeOut' }}
-                        className="space-y-3"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <h3 className="max-w-[76%] text-2xl font-black leading-tight text-[#1e293b]">
-                            {activeEducation.degree}
-                          </h3>
-                          <span className="rounded-full bg-[#ff6b6b] px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-white">
-                            Card {educationSlideIndex + 1}
-                          </span>
-                        </div>
-
-                        <p className="text-lg font-semibold text-[#0f766e]">{activeEducation.institution}</p>
-
-                        <div className="flex flex-wrap gap-2">
-                          <span className="rounded-full border border-[#cbd5e1] bg-white px-3 py-1 text-xs font-semibold text-[#334155]">
-                            {activeEducation.duration}
-                          </span>
-                          {activeEducation.cgpa ? (
-                            <span className="rounded-full border border-[#facc15]/45 bg-[#fef9c3] px-3 py-1 text-xs font-semibold text-[#92400e]">
-                              CGPA {activeEducation.cgpa}
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <p className="text-[15px] leading-relaxed text-[#334155]">{activeEducation.details}</p>
-                      </motion.div>
-                    ) : null}
-                  </AnimatePresence>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <button
-                    onClick={() => moveEducationSlide(-1)}
-                    disabled={!canSlideEducation}
-                    className="rounded-xl border border-[#d1d5db] bg-white px-4 py-2 text-xs font-black uppercase tracking-[0.12em] text-[#1f2937] transition hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Prev
-                  </button>
-
-                  <div className="flex items-center gap-2">
-                    {educationItems.map((entry, index) => (
-                      <button
-                        key={`${entry.degree}-${index}`}
-                        onClick={() => {
-                          if (index === educationSlideIndex) return;
-                          setEducationSlideDirection(index > educationSlideIndex ? 1 : -1);
-                          setEducationSlideIndex(index);
-                        }}
-                        className={`h-2.5 rounded-full transition-all ${
-                          educationSlideIndex === index
-                            ? 'w-8 bg-[#ff6b6b]'
-                            : 'w-2.5 bg-[#cbd5e1] hover:bg-[#94a3b8]'
-                        }`}
-                        aria-label={`Go to education slide ${index + 1}`}
-                      />
-                    ))}
+        <DialogContent className="sm:max-w-[640px] bg-white border-0 rounded-[2rem] shadow-2xl p-0 overflow-hidden">
+          {selectedSection && (
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={selectedSection.id}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+              >
+                {/* --- Header --- */}
+                <div className="h-28 w-full relative overflow-hidden flex items-end px-8 pb-4" style={{ backgroundColor: selectedSection.color }}>
+                  <div className="absolute inset-0 opacity-[0.08]">
+                    <div className="absolute -top-8 -right-8 w-40 h-40 bg-white rounded-full" />
+                    <div className="absolute -bottom-10 -left-10 w-48 h-48 bg-white rounded-full" />
                   </div>
+                  <span className="absolute top-3 right-5 rounded-full bg-white/25 px-3.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-white backdrop-blur-sm shadow-sm">
+                    {selectedSection.id === 'education' ? 'EDUCATION' : selectedSection.id === 'experience' ? 'EXPERIENCE' : selectedSection.id === 'skills' ? 'SKILLS' : selectedSection.id === 'projects' ? 'PROJECTS' : 'CONTACT'}
+                  </span>
+                </div>
 
-                  <button
-                    onClick={() => moveEducationSlide(1)}
-                    disabled={!canSlideEducation}
-                    className="rounded-xl border border-[#d1d5db] bg-white px-4 py-2 text-xs font-black uppercase tracking-[0.12em] text-[#1f2937] transition hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Next
-                  </button>
+                <div className="p-6 pt-5">
+                  <DialogHeader>
+                    <DialogTitle className="text-2xl font-black text-[#2d3436] leading-tight">
+                      {selectedSection.title}
+                    </DialogTitle>
+                  </DialogHeader>
+
+                  {/* --- Experience --- */}
+                  {selectedSection.id === 'experience' && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2 }}
+                      className="mt-4 space-y-4"
+                    >
+                      <p className="text-sm text-[#636e72] leading-relaxed">{resumeProfile.experienceSummary}</p>
+                      <div className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
+                        {resumeProfile.workExperience.map((exp, i) => (
+                          <div key={i} className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4 space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <h4 className="font-bold text-[#1e293b] text-base">{exp.role}</h4>
+                                <p className="text-sm font-semibold text-[#0f766e]">{exp.company}</p>
+                              </div>
+                              <span className="shrink-0 rounded-full bg-white border border-[#d1d5db] px-2.5 py-0.5 text-[10px] font-bold text-[#636e72]">
+                                {exp.duration}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#94a3b8]">{exp.location}</p>
+                            <ul className="space-y-1">
+                              {exp.responsibilities.map((r, j) => (
+                                <li key={j} className="flex gap-2 text-sm text-[#334155] leading-relaxed">
+                                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#94a3b8]" />
+                                  {r}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {/* --- Education --- */}
+                  {selectedSection.id === 'education' && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2 }}
+                      className="mt-4"
+                    >
+                      <div className="rounded-xl border border-[#e2e8f0] bg-gradient-to-br from-[#f8fbff] via-white to-[#f1f5f9] p-5 shadow-sm min-h-[220px]">
+                        <AnimatePresence mode="wait" initial={false}>
+                          {activeEducation ? (
+                            <motion.div
+                              key={`edu-${educationSlideIndex}`}
+                              initial={{ opacity: 0, x: educationSlideDirection > 0 ? 40 : -40 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={{ opacity: 0, x: educationSlideDirection > 0 ? -40 : 40 }}
+                              transition={{ duration: 0.12, ease: 'easeOut' }}
+                              className="space-y-3"
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <h3 className="text-lg font-black text-[#1e293b] leading-tight">{activeEducation.degree}</h3>
+                                <span className="shrink-0 rounded-full bg-[#ff6b6b] px-2.5 py-0.5 text-[10px] font-black text-white">
+                                  {educationSlideIndex + 1}/{educationItems.length}
+                                </span>
+                              </div>
+                              <p className="text-base font-semibold text-[#0f766e]">{activeEducation.institution}</p>
+                              <div className="flex flex-wrap gap-2">
+                                <span className="rounded-full border border-[#d1d5db] bg-white px-3 py-0.5 text-xs font-semibold text-[#636e72]">{activeEducation.duration}</span>
+                                {activeEducation.cgpa && (
+                                  <span className="rounded-full border border-[#facc15]/45 bg-[#fef9c3] px-3 py-0.5 text-xs font-semibold text-[#92400e]">CGPA {activeEducation.cgpa}</span>
+                                )}
+                              </div>
+                              <p className="text-sm leading-relaxed text-[#475569]">{activeEducation.details}</p>
+                            </motion.div>
+                          ) : null}
+                        </AnimatePresence>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between gap-3">
+                        <button onClick={() => moveEducationSlide(-1)} disabled={!canSlideEducation}
+                          className="rounded-lg border border-[#d1d5db] bg-white px-3.5 py-2 text-xs font-bold text-[#1f2937] transition hover:bg-[#f8fafc] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >← Prev</button>
+                        <div className="flex items-center gap-1.5">
+                          {educationItems.map((_, i) => (
+                            <button key={i} onClick={() => { if (i === educationSlideIndex) return; setEducationSlideDirection(i > educationSlideIndex ? 1 : -1); setEducationSlideIndex(i); }}
+                              className={`h-2 rounded-full transition-all ${educationSlideIndex === i ? 'w-7 bg-[#ff6b6b]' : 'w-2 bg-[#d1d5db] hover:bg-[#94a3b8]'}`}
+                              aria-label={`Slide ${i + 1}`}
+                            />
+                          ))}
+                        </div>
+                        <button onClick={() => moveEducationSlide(1)} disabled={!canSlideEducation}
+                          className="rounded-lg border border-[#d1d5db] bg-white px-3.5 py-2 text-xs font-bold text-[#1f2937] transition hover:bg-[#f8fafc] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >Next →</button>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {/* --- Skills --- */}
+                  {selectedSection.id === 'skills' && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2 }}
+                      className="mt-4 space-y-5"
+                    >
+                      <div>
+                        <h4 className="text-xs font-black uppercase tracking-[0.12em] text-[#94a3b8] mb-2">Core Skills</h4>
+                        <div className="flex flex-wrap gap-2">
+                          {resumeProfile.skills.map((skill) => (
+                            <span key={skill} className="rounded-lg border border-[#d1d5db] bg-white px-3 py-1.5 text-xs font-semibold text-[#1e293b] shadow-sm">
+                              {skill}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-black uppercase tracking-[0.12em] text-[#94a3b8] mb-2">Certifications</h4>
+                        <div className="space-y-2">
+                          {resumeProfile.certifications.map((cert, i) => (
+                            <a key={i} href={cert.link} target="_blank" rel="noopener noreferrer"
+                              className="flex items-center gap-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3.5 py-2.5 text-sm font-medium text-[#0f766e] transition hover:bg-[#f0fdf4] hover:border-[#bbf7d0]"
+                            >
+                              <span className="text-[#22c55e] text-xs">🔗</span>
+                              {cert.name}
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-black uppercase tracking-[0.12em] text-[#94a3b8] mb-2">Languages</h4>
+                        <div className="flex flex-wrap gap-2">
+                          {resumeProfile.languages.map((lang, i) => (
+                            <span key={i} className="rounded-full bg-[#f1f5f9] px-3 py-1 text-xs font-semibold text-[#475569]">
+                              {lang.language} — {lang.proficiency}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+
+                  {/* --- Projects --- */}
+                  {selectedSection.id === 'projects' && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2 }}
+                      className="mt-4 space-y-3 max-h-[55vh] overflow-y-auto pr-1"
+                    >
+                      {resumeProfile.projects.map((proj, i) => (
+                        <div key={i} className="rounded-xl border border-[#e2e8f0] bg-[#fafafa] p-4 space-y-2">
+                          <h4 className="font-bold text-[#1e293b] text-base">{proj.name}</h4>
+                          <p className="text-sm text-[#475569] leading-relaxed">{proj.description}</p>
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            <a href={proj.github} target="_blank" rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f2937] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#374151] active:scale-95"
+                            >
+                              <span>🐙</span> GitHub
+                            </a>
+                            {proj.marketplace && (
+                              <a href={proj.marketplace} target="_blank" rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#d1d5db] bg-white px-3.5 py-1.5 text-xs font-bold text-[#1f2937] transition hover:bg-[#f8fafc] active:scale-95"
+                              >
+                                <span>🏪</span> Marketplace
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </motion.div>
+                  )}
+
+                  {/* --- Contact --- */}
+                  {selectedSection.id === 'contact' && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2 }}
+                      className="mt-4 space-y-3"
+                    >
+                      <div className="rounded-xl border border-[#e2e8f0] bg-[#fafafa] p-5 space-y-3">
+                        <div className="flex items-center gap-3 pb-3 border-b border-[#e2e8f0]">
+                          <div className="h-12 w-12 rounded-full bg-[#ef4444] flex items-center justify-center text-white font-black text-lg">
+                            {resumeProfile.name.charAt(0)}
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-[#1e293b]">{resumeProfile.name}</h4>
+                            <p className="text-sm text-[#636e72]">{resumeProfile.title}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 text-sm text-[#475569]">
+                          <span className="text-base">📍</span> {resumeProfile.contact.location}
+                        </div>
+                        <a href={`mailto:${resumeProfile.contact.email}`}
+                          className="flex items-center gap-3 rounded-lg bg-[#f1f5f9] px-4 py-2.5 text-sm font-medium text-[#0f766e] transition hover:bg-[#e2e8f0]"
+                        >
+                          <span className="text-base">📧</span> {resumeProfile.contact.email}
+                        </a>
+                        <a href={`tel:${resumeProfile.contact.phone}`}
+                          className="flex items-center gap-3 rounded-lg bg-[#f1f5f9] px-4 py-2.5 text-sm font-medium text-[#0f766e] transition hover:bg-[#e2e8f0]"
+                        >
+                          <span className="text-base">📞</span> {resumeProfile.contact.phone}
+                        </a>
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <a href={resumeProfile.contact.linkedin} target="_blank" rel="noopener noreferrer"
+                            className="flex items-center gap-2 rounded-lg bg-[#0a66c2] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#004182] active:scale-95"
+                          >💼 LinkedIn</a>
+                          <a href={resumeProfile.contact.github} target="_blank" rel="noopener noreferrer"
+                            className="flex items-center gap-2 rounded-lg bg-[#1f2937] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#374151] active:scale-95"
+                          >🐙 GitHub</a>
+                          <a href={resumeProfile.contact.medium} target="_blank" rel="noopener noreferrer"
+                            className="flex items-center gap-2 rounded-lg bg-[#292929] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#404040] active:scale-95"
+                          >✍️ Medium</a>
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
                 </div>
-              </div>
-            ) : (
-              <ScrollArea className="mt-6 max-h-[40vh] pr-4">
-                <div className="whitespace-pre-wrap text-[#2d3436] leading-relaxed font-medium text-lg">
-                  {selectedSection?.content}
-                </div>
-              </ScrollArea>
-            )}
-          </div>
+              </motion.div>
+            </AnimatePresence>
+          )}
         </DialogContent>
       </Dialog>
     </div>

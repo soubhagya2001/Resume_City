@@ -13,6 +13,8 @@ import type {
 interface PlayerProps {
   cameraMode: 'firstPerson' | 'thirdPerson' | 'topDown';
   worldMode: 'city' | 'project-farm';
+  spawnPosition?: [number, number, number];
+  disableCityBoundary?: boolean;
 }
 
 const CITY_BOUNDARY = 56;
@@ -46,7 +48,12 @@ type BVHGeometry = THREE.BufferGeometry & {
   boundsTree?: unknown;
 };
 
-export function Player({ cameraMode, worldMode }: PlayerProps) {
+export function Player({
+  cameraMode,
+  worldMode,
+  spawnPosition = [0, 2, 0],
+  disableCityBoundary = false,
+}: PlayerProps) {
   const { camera, scene } = useThree();
   const [, getKeys] = useKeyboardControls();
 
@@ -192,12 +199,13 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
 
     // Clamp delta so occasional long frames do not cause motion bursts.
     const dt = Math.min(delta, 0.05);
+    const playerSyncInterval = worldMode === 'project-farm' ? 1 / 15 : 1 / 30;
 
     const pos = bodyRef.current.translation();
 
     // Sync player position at a lower rate to reduce store update pressure.
     playerSyncElapsed.current += dt;
-    if (playerSyncElapsed.current >= 1 / 30) {
+    if (playerSyncElapsed.current >= playerSyncInterval) {
       setPlayerPosition([pos.x, pos.y, pos.z]);
       playerSyncElapsed.current = 0;
     }
@@ -270,12 +278,12 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
 
     // Safety: reset if fallen
     if (pos.y < -10) {
-      bodyRef.current.setTranslation({ x: 0, y: 3, z: 0 }, true);
+      bodyRef.current.setTranslation({ x: spawnPosition[0], y: spawnPosition[1] + 1, z: spawnPosition[2] }, true);
       bodyRef.current.setLinvel({ x: 0, y: 0, z: 0 }, true);
     }
 
     // Boundary clamping
-    if (worldMode === 'city') {
+    if (!disableCityBoundary && worldMode === 'city') {
       const clampedX = THREE.MathUtils.clamp(pos.x, -CITY_BOUNDARY, CITY_BOUNDARY);
       const clampedZ = THREE.MathUtils.clamp(pos.z, -CITY_BOUNDARY, CITY_BOUNDARY);
       if (Math.abs(pos.x - clampedX) > 0.01 || Math.abs(pos.z - clampedZ) > 0.01) {
@@ -307,7 +315,7 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
     const { forward, backward, left, right } = getKeys();
 
     // Movement
-    const speed = 8;
+    const speed = pos.x > CITY_BOUNDARY + 8 ? 10 : 8;
     _direction.set(0, 0, 0);
 
     if (cameraMode === 'firstPerson' || cameraMode === 'thirdPerson') {
@@ -520,7 +528,7 @@ export function Player({ cameraMode, worldMode }: PlayerProps) {
       ref={bodyRef}
       colliders="cuboid"
       mass={1}
-      position={[0, 2, 0]}
+      position={spawnPosition}
       linearDamping={3.5}
       angularDamping={8}
       enabledRotations={[false, false, false]}

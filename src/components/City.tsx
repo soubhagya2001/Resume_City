@@ -44,211 +44,339 @@ type TreeInstance = {
   round: boolean;
 };
 
-type SkillCategory = 'Backend' | 'Frontend' | 'Database' | 'Utility';
+type SkillCategory = 'Backend' | 'Frontend' | 'Database' | 'Languages' | 'AI / ML' | 'Tools';
 
-const skillTreeBranches: Array<{
+type ConstellationStarData = {
+  skill: string;
+  dx: number;
+  dz: number;
+  color: string;
+  description: string;
+};
+
+type ConstellationClusterData = {
   title: SkillCategory;
-  angle: number;
-  height: number;
-  length: number;
-  boardOffset: [number, number, number];
-  boardTilt: number;
-  fruitColor: string;
-  fruits: Array<{ skill: string; offset: [number, number, number]; color: string }>;
-}> = [
+  centerAngle: number;
+  centerRadius: number;
+  color: string;
+  stars: ConstellationStarData[];
+};
+
+const constellationData: ConstellationClusterData[] = [
   {
     title: 'Backend',
-    angle: -0.52,
-    height: 3.15,
-    length: 3.1,
-    boardOffset: [1.35, -0.8, 0],
-    boardTilt: 0.08,
-    fruitColor: '#22c55e',
-    fruits: [
-      { skill: 'Node.js', offset: [1.8, 0.34, 0.18], color: '#16a34a' },
-      { skill: 'REST API', offset: [2.4, -0.1, -0.08], color: '#4ade80' },
-      { skill: 'Postman', offset: [2.95, 0.2, 0.12], color: '#86efac' },
+    centerAngle: 0,
+    centerRadius: 3.0,
+    color: '#22c55e',
+    stars: [
+      { skill: 'Node.js', dx: 0.8, dz: 0.3, color: '#16a34a', description: 'Backend services & REST APIs' },
+      { skill: 'REST API', dx: 0.0, dz: 0.9, color: '#4ade80', description: 'API design & integration' },
+      { skill: 'n8n', dx: -0.7, dz: 0.2, color: '#86efac', description: 'Workflow automation' },
+      { skill: 'RAG', dx: -0.2, dz: -0.6, color: '#2dd4bf', description: 'Retrieval Augmented Generation' },
     ],
   },
   {
     title: 'Frontend',
-    angle: 0.18,
-    height: 2.78,
-    length: 2.7,
-    boardOffset: [1.0, -0.72, 0],
-    boardTilt: -0.05,
-    fruitColor: '#facc15',
-    fruits: [{ skill: 'JavaScript', offset: [1.9, 0.14, 0.08], color: '#fde047' }],
-  },
-  {
-    title: 'Database',
-    angle: 0.58,
-    height: 2.18,
-    length: 3.0,
-    boardOffset: [1.2, -0.76, 0],
-    boardTilt: 0.12,
-    fruitColor: '#60a5fa',
-    fruits: [
-      { skill: 'MySQL', offset: [2.0, 0.2, -0.1], color: '#93c5fd' },
-      { skill: 'MsSQL', offset: [2.58, -0.14, 0.08], color: '#cbd5e1' },
+    centerAngle: Math.PI / 3,
+    centerRadius: 3.0,
+    color: '#facc15',
+    stars: [
+      { skill: 'JavaScript', dx: 0.7, dz: 0.2, color: '#fde047', description: 'Full-stack web development' },
+      { skill: 'Tailwind CSS', dx: -0.3, dz: 0.8, color: '#fbbf24', description: 'Utility-first CSS framework' },
+      { skill: 'VS Code Ext', dx: -0.6, dz: -0.3, color: '#f59e0b', description: 'Extension development' },
     ],
   },
   {
-    title: 'Utility',
-    angle: -0.9,
-    height: 1.78,
-    length: 3.0,
-    boardOffset: [1.15, -0.74, 0],
-    boardTilt: -0.08,
-    fruitColor: '#f59e0b',
-    fruits: [
-      { skill: 'AI', offset: [1.7, 0.45, 0.12], color: '#c084fc' },
-      { skill: 'n8n', offset: [2.3, 0.12, -0.12], color: '#fbbf24' },
-      { skill: 'RAG', offset: [2.92, 0.35, 0.1], color: '#2dd4bf' },
-      { skill: 'Ignition', offset: [2.2, -0.18, 0.34], color: '#fb923c' },
+    title: 'Database',
+    centerAngle: 2 * Math.PI / 3,
+    centerRadius: 3.0,
+    color: '#60a5fa',
+    stars: [
+      { skill: 'MySQL', dx: 0.5, dz: 0.6, color: '#93c5fd', description: 'Relational data management' },
+      { skill: 'MsSQL', dx: -0.6, dz: 0.4, color: '#cbd5e1', description: 'Enterprise database' },
+      { skill: 'SQL', dx: 0.1, dz: -0.7, color: '#7dd3fc', description: 'Query optimization & design' },
+    ],
+  },
+  {
+    title: 'Languages',
+    centerAngle: Math.PI,
+    centerRadius: 3.0,
+    color: '#a78bfa',
+    stars: [
+      { skill: 'JavaScript', dx: 0.6, dz: 0.5, color: '#c4b5fd', description: 'Scripting & web apps' },
+      { skill: 'TypeScript', dx: -0.4, dz: 0.7, color: '#7c3aed', description: 'Type-safe JavaScript' },
+      { skill: 'Python', dx: -0.3, dz: -0.6, color: '#a5b4fc', description: 'Automation & ML' },
+    ],
+  },
+  {
+    title: 'AI / ML',
+    centerAngle: 4 * Math.PI / 3,
+    centerRadius: 3.0,
+    color: '#f472b6',
+    stars: [
+      { skill: 'AI', dx: 0.8, dz: 0.2, color: '#f9a8d4', description: 'AI-powered solutions' },
+      { skill: 'Gen AI', dx: -0.2, dz: 0.9, color: '#e879f9', description: 'LLM integration & prompting' },
+      { skill: 'OpenCV', dx: -0.7, dz: -0.3, color: '#d8b4fe', description: 'Computer vision' },
+      { skill: 'MediaPipe', dx: 0.2, dz: -0.7, color: '#c084fc', description: 'Gesture recognition' },
+    ],
+  },
+  {
+    title: 'Tools',
+    centerAngle: 5 * Math.PI / 3,
+    centerRadius: 3.0,
+    color: '#fb923c',
+    stars: [
+      { skill: 'Postman', dx: 0.5, dz: 0.5, color: '#fdba74', description: 'API testing & debugging' },
+      { skill: 'Ignition', dx: -0.6, dz: 0.3, color: '#fb923c', description: 'Industrial dashboards' },
+      { skill: 'Pygame', dx: -0.1, dz: -0.7, color: '#fed7aa', description: 'Game development' },
     ],
   },
 ];
 
-function SkillFruit({ skill, color, position }: { skill: string; color: string; position: [number, number, number] }) {
+const skillDescriptions: Record<string, string> = {};
+constellationData.forEach((c) => c.stars.forEach((s) => { skillDescriptions[s.skill] = s.description; }));
+
+function ConstellationLines({
+  positions,
+  color,
+}: {
+  positions: [number, number, number][];
+  color: string;
+}) {
+  const points = useMemo(() => {
+    const pts: number[] = [];
+    const n = positions.length;
+    for (let i = 0; i < n; i++) {
+      const next = (i + 1) % n;
+      pts.push(positions[i][0], positions[i][1], positions[i][2]);
+      pts.push(positions[next][0], positions[next][1], positions[next][2]);
+    }
+    return new Float32Array(pts);
+  }, [positions]);
+
   return (
-    <group position={position}>
-      <mesh castShadow>
-        <sphereGeometry args={[0.2, 16, 16]} />
-        <meshStandardMaterial color={color} roughness={0.56} metalness={0.04} />
+    <lineSegments>
+      <bufferGeometry>
+        <bufferAttribute
+          attach="attributes-position"
+          count={positions.length * 2}
+          array={points}
+          itemSize={3}
+        />
+      </bufferGeometry>
+      <lineBasicMaterial color={color} transparent opacity={0.3} />
+    </lineSegments>
+  );
+}
+
+function ConstellationStar({
+  position,
+  color,
+  skill,
+  description,
+  index,
+}: {
+  position: [number, number, number];
+  color: string;
+  skill: string;
+  description: string;
+  index: number;
+}) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const glowRef = useRef<THREE.Mesh>(null);
+  const [hovered, setHovered] = useState(false);
+
+  useFrame((state) => {
+    if (!meshRef.current) return;
+    const t = state.clock.getElapsedTime() + index * 1.2;
+    const pulse = hovered
+      ? 0.7 + Math.sin(t * 5) * 0.3
+      : 0.3 + Math.sin(t * 2 + index) * 0.15;
+    (meshRef.current.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse;
+    if (glowRef.current) {
+      (glowRef.current.material as THREE.MeshBasicMaterial).opacity = pulse * 0.3;
+    }
+  });
+
+  return (
+    <group>
+      <mesh ref={glowRef} position={position}>
+        <sphereGeometry args={[0.35, 16, 16]} />
+        <meshBasicMaterial color={color} transparent opacity={0.1} />
       </mesh>
-      <mesh position={[0, 0.24, 0]} castShadow>
-        <cylinderGeometry args={[0.025, 0.03, 0.14, 6]} />
-        <meshStandardMaterial color="#7c4a1f" roughness={0.78} />
+      <mesh
+        ref={meshRef}
+        position={position}
+        onPointerOver={() => setHovered(true)}
+        onPointerOut={() => setHovered(false)}
+      >
+        <sphereGeometry args={[0.12, 12, 12]} />
+        <meshStandardMaterial
+          color={color}
+          roughness={0.2}
+          metalness={0.1}
+          emissive={color}
+          emissiveIntensity={0.3}
+        />
       </mesh>
-      <Text position={[0, 0.48, 0]} fontSize={0.1} color="#fff7ed" anchorX="center" anchorY="bottom" outlineWidth={0.01} outlineColor="#0f172a" maxWidth={0.75}>
+      <Text
+        position={[position[0], position[1] + 0.28, position[2]]}
+        fontSize={0.07}
+        color="#f8fafc"
+        anchorX="center"
+        anchorY="bottom"
+        outlineWidth={0.006}
+        outlineColor="#0f172a"
+      >
         {skill}
       </Text>
+      {hovered && (
+        <Text
+          position={[position[0], position[1] + 0.42, position[2]]}
+          fontSize={0.045}
+          color="#94a3b8"
+          anchorX="center"
+          anchorY="top"
+          maxWidth={0.7}
+        >
+          {description}
+        </Text>
+      )}
     </group>
   );
 }
 
-function LeafCluster({ position, color }: { position: [number, number, number]; color: string }) {
+function ConstellationCluster({
+  cluster,
+}: {
+  cluster: ConstellationClusterData;
+}) {
+  const y = 0.25;
+  const centerX = cluster.centerRadius * Math.cos(cluster.centerAngle);
+  const centerZ = cluster.centerRadius * Math.sin(cluster.centerAngle);
+
+  const positions = useMemo(
+    () =>
+      cluster.stars.map(
+        (star) => [centerX + star.dx, y, centerZ + star.dz] as [number, number, number]
+      ),
+    [cluster, centerX, centerZ]
+  );
+
   return (
-    <group position={position}>
-      {[[-0.08, 0.05, 0], [0.06, 0.11, 0.03], [0.1, -0.02, -0.04], [-0.02, 0.14, -0.02], [0.14, 0.02, 0.06]].map((leaf, index) => (
-        <mesh key={`leaf-${index}`} position={leaf as [number, number, number]} rotation={[0.2 + index * 0.05, index * 0.45, index * 0.18]} castShadow>
-          <coneGeometry args={[0.06, 0.18, 6]} />
-          <meshStandardMaterial color={color} roughness={0.82} />
-        </mesh>
+    <group>
+      <ConstellationLines positions={positions} color={cluster.color} />
+      {cluster.stars.map((star, i) => (
+        <ConstellationStar
+          key={star.skill}
+          position={positions[i]}
+          color={star.color}
+          skill={star.skill}
+          description={star.description}
+          index={i}
+        />
       ))}
-    </group>
-  );
-}
-
-function HangingBoard({ title, offset, tilt }: { title: SkillCategory; offset: [number, number, number]; tilt: number }) {
-  return (
-    <group position={offset} rotation={[0, 0, tilt]}>
-      <mesh position={[0, 0.24, 0]} castShadow>
-        <boxGeometry args={[1.5, 0.58, 0.12]} />
-        <meshStandardMaterial color="#7c5e3a" roughness={0.88} />
-      </mesh>
-      <mesh position={[-0.56, 0.62, 0]} castShadow>
-        <cylinderGeometry args={[0.03, 0.03, 0.92, 6]} />
-        <meshStandardMaterial color="#78350f" roughness={0.84} />
-      </mesh>
-      <mesh position={[0.56, 0.62, 0]} castShadow>
-        <cylinderGeometry args={[0.03, 0.03, 0.92, 6]} />
-        <meshStandardMaterial color="#78350f" roughness={0.84} />
-      </mesh>
-      <Text position={[0, 0.3, 0.08]} fontSize={0.18} color="#fffaf0" anchorX="center" anchorY="middle" outlineWidth={0.015} outlineColor="#0f172a">
-        {title}
+      <Text
+        position={[centerX, y + 0.55, centerZ]}
+        fontSize={0.16}
+        color={cluster.color}
+        anchorX="center"
+        anchorY="middle"
+        outlineWidth={0.012}
+        outlineColor="#0f172a"
+      >
+        {cluster.title}
       </Text>
     </group>
   );
 }
 
-function SkillBranchCluster({
-  title,
-  angle,
-  height,
-  length,
-  boardOffset,
-  boardTilt,
-  fruitColor,
-  fruits,
-}: (typeof skillTreeBranches)[number]) {
+function FloatingParticles({ count = 20 }: { count?: number }) {
+  const positions = useMemo(() => {
+    const pos: [number, number, number][] = [];
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 2 + Math.random() * 3;
+      const y = 1 + Math.random() * 4.5;
+      pos.push([Math.cos(angle) * radius, y, Math.sin(angle) * radius]);
+    }
+    return pos;
+  }, [count]);
+
   return (
-    <group position={[0, height, 0]} rotation={[0, 0, angle]}>
-      <mesh position={[length * 0.22, 0.04, 0]} rotation={[0, 0.1, 0.12]} castShadow>
-        <cylinderGeometry args={[0.14, 0.2, length * 0.46, 8]} />
-        <meshStandardMaterial color="#7c4a1f" roughness={0.94} />
-      </mesh>
-      <mesh position={[length * 0.56, -0.03, 0.03]} rotation={[0, -0.08, -0.1]} castShadow>
-        <cylinderGeometry args={[0.09, 0.14, length * 0.42, 8]} />
-        <meshStandardMaterial color="#8b5a2b" roughness={0.9} />
-      </mesh>
-      <mesh position={[length * 0.89, -0.2, 0.03]} castShadow>
-        <cylinderGeometry args={[0.05, 0.08, 0.34, 6]} />
-        <meshStandardMaterial color="#8b5a2b" roughness={0.88} />
-      </mesh>
-      <LeafCluster position={[length * 0.92, -0.05, 0.06]} color="#166534" />
-      <LeafCluster position={[length * 0.66, 0.16, -0.1]} color="#15803d" />
-      <mesh position={[length * 0.98, -0.3, 0.02]} castShadow>
-        <sphereGeometry args={[0.12, 12, 12]} />
-        <meshStandardMaterial color={fruitColor} roughness={0.62} />
-      </mesh>
-      <HangingBoard title={title} offset={[length * 0.52 + boardOffset[0], boardOffset[1], boardOffset[2]]} tilt={boardTilt} />
-      {fruits.map((fruit) => (
-        <SkillFruit key={fruit.skill} skill={fruit.skill} color={fruit.color} position={fruit.offset} />
+    <group>
+      {positions.map((p, i) => (
+        <Float key={i} speed={0.5 + Math.random() * 0.5} rotationIntensity={0.2} floatIntensity={0.4}>
+          <mesh position={p}>
+            <sphereGeometry args={[0.03, 6, 6]} />
+            <meshBasicMaterial color="#38bdf8" transparent opacity={0.3 + Math.random() * 0.3} />
+          </mesh>
+        </Float>
       ))}
     </group>
   );
 }
 
-function SkillsPark({ position }: { position: [number, number, number] }) {
+function AnimatedParticles({ count = 12 }: { count?: number }) {
   return (
-    <group position={position}>
-      <mesh position={[0, 0.1, 0]} receiveShadow>
-        <cylinderGeometry args={[4.2, 4.2, 0.2, 32]} />
-        <meshStandardMaterial color="#334155" roughness={0.8} />
+    <group>
+      {Array.from({ length: count }).map((_, i) => {
+        const angle = (i / count) * Math.PI * 2;
+        const radius = 4.5;
+        return (
+          <Float key={i} speed={0.3 + (i % 3) * 0.15} floatIntensity={0.6}>
+            <mesh position={[Math.cos(angle) * radius, 1.5 + Math.sin(i * 1.7) * 1.5, Math.sin(angle) * radius]}>
+              <boxGeometry args={[0.04, 0.04, 0.04]} />
+              <meshBasicMaterial color="#0ea5e9" transparent opacity={0.25} />
+            </mesh>
+          </Float>
+        );
+      })}
+    </group>
+  );
+}
+
+function SkillsPark({ position, rotationY = 0 }: { position: [number, number, number]; rotationY?: number }) {
+  return (
+    <group position={position} rotation={[0, rotationY, 0]}>
+      {/* Glowing ground platform */}
+      <mesh position={[0, 0.06, 0]} receiveShadow>
+        <cylinderGeometry args={[6.0, 6.0, 0.12, 48]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.85} metalness={0.15} />
       </mesh>
-      <mesh position={[0, 0.11, 0]} receiveShadow>
-        <cylinderGeometry args={[3.9, 3.9, 0.22, 32]} />
-        <meshStandardMaterial color="#475569" roughness={0.7} />
+      <mesh position={[0, 0.08, 0]} receiveShadow>
+        <cylinderGeometry args={[5.5, 5.5, 0.2, 48]} />
+        <meshStandardMaterial color="#1e293b" roughness={0.75} metalness={0.1} />
+      </mesh>
+      <mesh position={[0, 0.12, 0]} receiveShadow>
+        <cylinderGeometry args={[4.8, 4.8, 0.18, 48]} />
+        <meshStandardMaterial color="#334155" roughness={0.7} />
       </mesh>
 
-      <mesh position={[0, 1.15, 0]} castShadow>
-        <cylinderGeometry args={[0.72, 0.92, 2.4, 14]} />
-        <meshStandardMaterial color="#7c4a1f" roughness={0.96} />
-      </mesh>
-      <mesh position={[0, 2.85, 0]} rotation={[0, 0, -0.08]} castShadow>
-        <cylinderGeometry args={[0.5, 0.64, 1.75, 12]} />
-        <meshStandardMaterial color="#6b4226" roughness={0.94} />
-      </mesh>
-      <mesh position={[-0.32, 3.52, 0]} rotation={[0, 0, 0.34]} castShadow>
-        <cylinderGeometry args={[0.22, 0.38, 1.2, 10]} />
-        <meshStandardMaterial color="#8b5a2b" roughness={0.92} />
-      </mesh>
-      <mesh position={[0.45, 3.7, 0]} rotation={[0, 0, -0.28]} castShadow>
-        <cylinderGeometry args={[0.2, 0.34, 1.05, 10]} />
-        <meshStandardMaterial color="#8b5a2b" roughness={0.92} />
-      </mesh>
-      <mesh position={[0.12, 4.02, 0]} castShadow>
-        <sphereGeometry args={[0.7, 18, 18]} />
-        <meshStandardMaterial color="#14532d" roughness={0.84} />
-      </mesh>
-      <mesh position={[0.58, 4.18, 0.14]} castShadow>
-        <sphereGeometry args={[0.54, 16, 16]} />
-        <meshStandardMaterial color="#166534" roughness={0.82} />
-      </mesh>
-      <mesh position={[-0.42, 4.0, -0.16]} castShadow>
-        <sphereGeometry args={[0.48, 16, 16]} />
-        <meshStandardMaterial color="#15803d" roughness={0.82} />
+      {/* Ground glow ring */}
+      <mesh position={[0, 0.18, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[4.4, 4.8, 48]} />
+        <meshBasicMaterial color="#0ea5e9" transparent opacity={0.08} side={THREE.DoubleSide} />
       </mesh>
 
-      <SkillBranchCluster {...skillTreeBranches[0]} />
-      <SkillBranchCluster {...skillTreeBranches[1]} />
-      <SkillBranchCluster {...skillTreeBranches[2]} />
-      <SkillBranchCluster {...skillTreeBranches[3]} />
+      {/* Center marker */}
+      <mesh position={[0, 0.22, 0]}>
+        <sphereGeometry args={[0.06, 10, 10]} />
+        <meshBasicMaterial color="#0ea5e9" transparent opacity={0.4} />
+      </mesh>
 
-      <Text position={[0, 5.2, 0]} fontSize={0.42} color="#f8fafc" anchorX="center" anchorY="middle" outlineWidth={0.04} outlineColor="#0f172a">
-        TECH TREE
+      {/* Constellation clusters */}
+      {constellationData.map((cluster) => (
+        <ConstellationCluster key={cluster.title} cluster={cluster} />
+      ))}
+
+      {/* Particles */}
+      <FloatingParticles count={24} />
+      <AnimatedParticles count={14} />
+
+      {/* Title */}
+      <Text position={[0, 5.8, 0]} fontSize={0.45} color="#f8fafc" anchorX="center" anchorY="middle" outlineWidth={0.04} outlineColor="#0f172a">
+        SKILL CONSTELLATION
       </Text>
     </group>
   );
@@ -343,23 +471,14 @@ function StaticTreeBatch({ trees }: { trees: TreeInstance[] }) {
 
 function StaticCityFurnitureBatch({
   benches,
-  hydrants,
-  mailboxes,
   trashCans,
-  streetlights,
 }: {
   benches: CityPropInstance[];
-  hydrants: CityPropInstance[];
-  mailboxes: CityPropInstance[];
   trashCans: CityPropInstance[];
-  streetlights: CityPropInstance[];
 }) {
   const helper = useMemo(() => new THREE.Object3D(), []);
   const benchRef = useRef<THREE.InstancedMesh>(null);
-  const hydrantRef = useRef<THREE.InstancedMesh>(null);
-  const mailboxRef = useRef<THREE.InstancedMesh>(null);
   const trashRef = useRef<THREE.InstancedMesh>(null);
-  const streetlightRef = useRef<THREE.InstancedMesh>(null);
 
   useEffect(() => {
     const writeInstances = (
@@ -382,11 +501,8 @@ function StaticCityFurnitureBatch({
     };
 
     writeInstances(benchRef.current, benches, [1, 1, 1]);
-    writeInstances(hydrantRef.current, hydrants, [1, 1, 1]);
-    writeInstances(mailboxRef.current, mailboxes, [1, 1, 1]);
     writeInstances(trashRef.current, trashCans, [1, 1, 1]);
-    writeInstances(streetlightRef.current, streetlights, [1, 1, 1]);
-  }, [benches, hydrants, helper, mailboxes, streetlights, trashCans]);
+  }, [benches, helper, trashCans]);
 
   return (
     <group>
@@ -397,31 +513,10 @@ function StaticCityFurnitureBatch({
         </instancedMesh>
       ) : null}
 
-      {hydrants.length > 0 ? (
-        <instancedMesh ref={hydrantRef} args={[undefined, undefined, hydrants.length]} castShadow frustumCulled={false}>
-          <cylinderGeometry args={[0.12, 0.15, 0.7, 8]} />
-          <meshStandardMaterial color="#dc2626" />
-        </instancedMesh>
-      ) : null}
-
-      {mailboxes.length > 0 ? (
-        <instancedMesh ref={mailboxRef} args={[undefined, undefined, mailboxes.length]} castShadow frustumCulled={false}>
-          <boxGeometry args={[0.4, 0.3, 0.25]} />
-          <meshStandardMaterial color="#1d4ed8" />
-        </instancedMesh>
-      ) : null}
-
       {trashCans.length > 0 ? (
         <instancedMesh ref={trashRef} args={[undefined, undefined, trashCans.length]} castShadow frustumCulled={false}>
           <cylinderGeometry args={[0.28, 0.26, 0.85, 14]} />
           <meshStandardMaterial color="#374151" metalness={0.35} roughness={0.55} />
-        </instancedMesh>
-      ) : null}
-
-      {streetlights.length > 0 ? (
-        <instancedMesh ref={streetlightRef} args={[undefined, undefined, streetlights.length]} castShadow frustumCulled={false}>
-          <cylinderGeometry args={[0.07, 0.1, 6, 12]} />
-          <meshStandardMaterial color="#111827" metalness={0.9} roughness={0.25} />
         </instancedMesh>
       ) : null}
     </group>
@@ -464,12 +559,14 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
 
   const mountains = useMemo(
     () =>
-      Array.from({ length: 20 }).map((_, i) => ({
-        x: Math.cos((i / 20) * Math.PI * 2) * 90,
-        z: Math.sin((i / 20) * Math.PI * 2) * 90,
-        h: 25 + Math.random() * 20,
-        r: 15 + Math.random() * 10,
-      })),
+      Array.from({ length: 20 })
+        .map((_, i) => ({
+          x: Math.cos((i / 20) * Math.PI * 2) * 90,
+          z: Math.sin((i / 20) * Math.PI * 2) * 90,
+          h: 25 + Math.random() * 20,
+          r: 15 + Math.random() * 10,
+        }))
+        .filter((mountain) => !(mountain.x > 18 && Math.abs(mountain.z) < 56)),
     [],
   );
 
@@ -478,9 +575,9 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
     let attempts = 0;
 
     const southDistrictSign = { x: -4, z: 30 };
+    const constellationArea = { x: 42, z: 30, radius: 8 };
     const movedTree = { x: -4, z: 42, s: 1.05, round: false };
 
-    // Keep one tree for the open land in front of SOUTH DISTRICT and avoid trees crowding the sign.
     while (list.length < 29 && attempts < 220) {
       attempts += 1;
       const x = (Math.random() - 0.5) * 100;
@@ -505,9 +602,13 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
       const nearSouthDistrictSign =
         Math.abs(x - southDistrictSign.x) < 6 && Math.abs(z - southDistrictSign.z) < 6;
 
+      const nearConstellation =
+        Math.abs(x - constellationArea.x) < constellationArea.radius &&
+        Math.abs(z - constellationArea.z) < constellationArea.radius;
+
       const overlaps = list.some((t) => Math.pow(x - t.x, 2) + Math.pow(z - t.z, 2) < 9);
 
-      if (!onRoad && !nearBuilding && !nearSouthDistrictSign && !overlaps) {
+      if (!onRoad && !nearBuilding && !nearSouthDistrictSign && !nearConstellation && !overlaps) {
         list.push({ x, z, s: 0.7 + Math.random() * 0.6, round: Math.random() > 0.5 });
       }
     }
@@ -554,7 +655,7 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
       southDistrict: isNearPlayer([-4, 0, 30], playerChunk),
       centerPark: isNearPlayer([-34, 0, -34], playerChunk),
       outerDogs: isNearPlayer([-15, 0, -4], playerChunk, 2) || isNearPlayer([15, 0, 16], playerChunk, 2),
-      outerCows: isNearPlayer([40, 0, 34], playerChunk, 2) || isNearPlayer([-44, 0, 36], playerChunk, 2),
+      outerCows: isNearPlayer([42, 0, 30], playerChunk, 2),
       pedestrians: isNearPlayer([32, 0, -6], playerChunk, 2) || isNearPlayer([-34, 0, -30], playerChunk, 2),
       scenicTrees: isNearPlayer([0, 0, 0], playerChunk, 2),
       cityFurniture: isNearPlayer([0, 0, 0], playerChunk, 2),
@@ -570,18 +671,11 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
         { position: [13.4, 0, 17] as [number, number, number], rotation: 0 },
         { position: [-28, 0, 10] as [number, number, number], rotation: Math.PI / 2 },
         { position: [28, 0, -10] as [number, number, number], rotation: -Math.PI / 2 },
-        { position: [6, 0, 0] as [number, number, number], rotation: -Math.PI / 2 },
-        { position: [-6, 0, 0] as [number, number, number], rotation: Math.PI / 2 },
-        { position: [0, 0, 6] as [number, number, number], rotation: 0 },
+        { position: [8, 0, 4] as [number, number, number], rotation: -Math.PI / 2 },
+        { position: [-8, 0, 4] as [number, number, number], rotation: Math.PI / 2 },
+        { position: [4, 0, 8] as [number, number, number], rotation: 0 },
       ],
-      hydrants: [
-        { position: [-16, 0, -8] as [number, number, number] },
-        { position: [16, 0, 8] as [number, number, number] },
-      ],
-      mailboxes: [
-        { position: [-25, 0, -5] as [number, number, number] },
-        { position: [25, 0, 5] as [number, number, number] },
-      ],
+
       trashCans: [
         { position: [-23, 0, -17] as [number, number, number] },
         { position: [-3, 0, -17] as [number, number, number] },
@@ -591,24 +685,6 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
         { position: [17, 0, 17] as [number, number, number], rotation: -Math.PI / 4 },
         { position: [-36, 0, -4] as [number, number, number] },
         { position: [36, 0, 4] as [number, number, number] },
-      ],
-      streetlights: [
-        { position: [-24, 0, -32] as [number, number, number], rotation: 0 },
-        { position: [24, 0, -32] as [number, number, number], rotation: Math.PI },
-        { position: [-24, 0, 32] as [number, number, number], rotation: 0 },
-        { position: [24, 0, 32] as [number, number, number], rotation: Math.PI },
-        { position: [-32, 0, -24] as [number, number, number], rotation: -Math.PI / 2 },
-        { position: [-32, 0, 24] as [number, number, number], rotation: Math.PI / 2 },
-        { position: [32, 0, -24] as [number, number, number], rotation: -Math.PI / 2 },
-        { position: [32, 0, 24] as [number, number, number], rotation: Math.PI / 2 },
-        { position: [-24, 0, -8] as [number, number, number], rotation: 0 },
-        { position: [24, 0, -8] as [number, number, number], rotation: Math.PI },
-        { position: [-24, 0, 8] as [number, number, number], rotation: 0 },
-        { position: [24, 0, 8] as [number, number, number], rotation: Math.PI },
-        { position: [-8, 0, -24] as [number, number, number], rotation: -Math.PI / 2 },
-        { position: [8, 0, -24] as [number, number, number], rotation: -Math.PI / 2 },
-        { position: [-8, 0, 24] as [number, number, number], rotation: Math.PI / 2 },
-        { position: [8, 0, 24] as [number, number, number], rotation: Math.PI / 2 },
       ],
     }),
     [],
@@ -695,7 +771,7 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
 
       <RigidBody type="fixed" colliders="cuboid" position={[0, -0.5, 0]}>
         <mesh receiveShadow>
-          <boxGeometry args={[200, 1, 200]} />
+          <boxGeometry args={[112, 1, 200]} />
           <meshStandardMaterial color="#4a7c3f" roughness={1} />
         </mesh>
       </RigidBody>
@@ -735,7 +811,6 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
       <Building position={[-10, 0, -10]} width={7} height={18} depth={7} color="#94a3b8" label="TECH HQ" design={2} />
       <ParkingLot position={[-10, 0, -20]} />
       <Building position={[10, 0, 10]} width={6.4} height={5.8} depth={6.4} color="#fde68a" label="HOME" design={1} />
-      <ProjectFarmBillboard position={[16, 0, 14]} rotation={-Math.PI / 4} onTeleport={onEnterProjectFarm} />
       <Shop position={[-34, 0, 10]} color="#f87171" label="CAFE" simplified />
       <ParkingLot position={[-25, 0, 10]} rotation={Math.PI / 2} />
       <Shop position={[34, 0, -10]} color="#fbbf24" label="BAKERY" simplified />
@@ -776,10 +851,7 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
       {chunkVisibility.cityFurniture ? (
         <StaticCityFurnitureBatch
           benches={cityFurniture.benches}
-          hydrants={cityFurniture.hydrants}
-          mailboxes={cityFurniture.mailboxes}
           trashCans={cityFurniture.trashCans}
-          streetlights={cityFurniture.streetlights}
         />
       ) : null}
 
@@ -842,7 +914,7 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
 
       {/* Technical Skills Representation Area */}
       {chunkVisibility.skillsMonuments ? (
-        <SkillsPark position={[42, 0, 30]} />
+        <SkillsPark position={[42, 0, 30]} rotationY={Math.PI} />
       ) : null}
 
       {/* South-west corner park landmark with fountain, benches, ducks, and fences. */}
@@ -913,9 +985,9 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
       {chunkVisibility.outerDogs ? <Dog startPos={[15, 0, 16]} minX={12} maxX={18} /> : null}
       {chunkVisibility.outerDogs ? <Dog startPos={[-6, 0, 30]} minX={-15} maxX={-5} /> : null}
 
-      {chunkVisibility.outerCows ? <Cow startPos={[40, 0, 34]} roamRadius={2.8} /> : null}
-      {chunkVisibility.outerCows ? <Cow startPos={[46, 0, 27]} roamRadius={2.3} /> : null}
-      {chunkVisibility.outerCows ? <Cow startPos={[34, 0, 40]} roamRadius={2.5} /> : null}
+      {chunkVisibility.outerCows ? <Cow startPos={[34, 0, 14]} roamRadius={2.5} /> : null}
+      {chunkVisibility.outerCows ? <Cow startPos={[50, 0, 14]} roamRadius={2.3} /> : null}
+      {chunkVisibility.outerCows ? <Cow startPos={[30, 0, 42]} roamRadius={2.8} /> : null}
       {chunkVisibility.outerCows ? <Cow startPos={[-44, 0, 36]} roamRadius={2.2} /> : null}
 
       {/* Pedestrians are concentrated near block entries and around the park edges. */}
@@ -939,7 +1011,8 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
       <FenceWall position={[0, 0, -CITY_BOUNDARY]} rotY={0} length={CITY_BOUNDARY * 2 + 2} />
       <FenceWall position={[0, 0, CITY_BOUNDARY]} rotY={0} length={CITY_BOUNDARY * 2 + 2} />
       <FenceWall position={[-CITY_BOUNDARY, 0, 0]} rotY={Math.PI / 2} length={CITY_BOUNDARY * 2 + 2} />
-      <FenceWall position={[CITY_BOUNDARY, 0, 0]} rotY={Math.PI / 2} length={CITY_BOUNDARY * 2 + 2} />
+      <FenceWall position={[CITY_BOUNDARY, 0, -(CITY_BOUNDARY + 4) / 2]} rotY={Math.PI / 2} length={CITY_BOUNDARY - 2} />
+      <FenceWall position={[CITY_BOUNDARY, 0, (CITY_BOUNDARY + 4) / 2]} rotY={Math.PI / 2} length={CITY_BOUNDARY - 2} />
 
       {/* Mountain ring outside the fence creates a horizon backdrop around the city. */}
       {mountains.map((m, i) => (
@@ -975,50 +1048,50 @@ export function City({ environmentMode = 'auto', onEnterProjectFarm }: CityProps
   );
 }
 
-function ProjectFarmBillboard({
-  position,
-  rotation = 0,
-  onTeleport,
-}: {
-  position: [number, number, number];
-  rotation?: number;
-  onTeleport?: () => void;
-}) {
-  const [hovered, setHovered] = useState(false);
+// function ProjectFarmBillboard({
+//   position,
+//   rotation = 0,
+//   onTeleport,
+// }: {
+//   position: [number, number, number];
+//   rotation?: number;
+//   onTeleport?: () => void;
+// }) {
+//   const [hovered, setHovered] = useState(false);
 
-  return (
-    <group position={position} rotation={[0, rotation, 0]}>
-      <mesh position={[0, 1.6, 0]} castShadow>
-        <cylinderGeometry args={[0.12, 0.14, 3.2, 10]} />
-        <meshStandardMaterial color="#334155" metalness={0.35} roughness={0.55} />
-      </mesh>
+//   return (
+//     <group position={position} rotation={[0, rotation, 0]}>
+//       <mesh position={[0, 1.6, 0]} castShadow>
+//         <cylinderGeometry args={[0.12, 0.14, 3.2, 10]} />
+//         <meshStandardMaterial color="#334155" metalness={0.35} roughness={0.55} />
+//       </mesh>
 
-      <group
-        position={[0, 3.4, 0]}
-        onPointerOver={() => setHovered(true)}
-        onPointerOut={() => setHovered(false)}
-        onClick={(event) => {
-          event.stopPropagation();
-          onTeleport?.();
-        }}
-      >
-        <mesh castShadow>
-          <boxGeometry args={[4.8, 2.2, 0.2]} />
-          <meshStandardMaterial color={hovered ? '#0ea5e9' : '#1e3a8a'} roughness={0.5} metalness={0.1} />
-        </mesh>
+//       <group
+//         position={[0, 3.4, 0]}
+//         onPointerOver={() => setHovered(true)}
+//         onPointerOut={() => setHovered(false)}
+//         onClick={(event) => {
+//           event.stopPropagation();
+//           onTeleport?.();
+//         }}
+//       >
+//         <mesh castShadow>
+//           <boxGeometry args={[4.8, 2.2, 0.2]} />
+//           <meshStandardMaterial color={hovered ? '#0ea5e9' : '#1e3a8a'} roughness={0.5} metalness={0.1} />
+//         </mesh>
 
-        <mesh position={[0, 0, 0.12]}>
-          <planeGeometry args={[4.5, 1.9]} />
-          <meshStandardMaterial color="#0f172a" />
-        </mesh>
+//         <mesh position={[0, 0, 0.12]}>
+//           <planeGeometry args={[4.5, 1.9]} />
+//           <meshStandardMaterial color="#0f172a" />
+//         </mesh>
 
-        <Text position={[0, 0.35, 0.13]} fontSize={0.34} color="#f8fafc" anchorX="center" anchorY="middle">
-          PROJECT FARM
-        </Text>
-        <Text position={[0, -0.35, 0.13]} fontSize={0.2} color="#bae6fd" anchorX="center" anchorY="middle" maxWidth={4.2}>
-          Click to teleport and explore GitHub projects
-        </Text>
-      </group>
-    </group>
-  );
-}
+//         <Text position={[0, 0.35, 0.13]} fontSize={0.34} color="#f8fafc" anchorX="center" anchorY="middle">
+//           PROJECT FARM
+//         </Text>
+//         <Text position={[0, -0.35, 0.13]} fontSize={0.2} color="#bae6fd" anchorX="center" anchorY="middle" maxWidth={4.2}>
+//           Explore GitHub projects beyond the gate
+//         </Text>
+//       </group>
+//     </group>
+//   );
+// }

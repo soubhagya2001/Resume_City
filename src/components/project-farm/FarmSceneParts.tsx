@@ -12,6 +12,7 @@ type FarmTextureSet = {
 };
 
 let sharedFarmTextures: FarmTextureSet | null = null;
+const FARM_ANIMATIONS_ENABLED = false;
 
 function createCanvasTexture(width: number, height: number, draw: (context: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
@@ -34,13 +35,13 @@ function createCanvasTexture(width: number, height: number, draw: (context: Canv
 
 function createFarmTextures(): FarmTextureSet {
   const grass = createCanvasTexture(256, 256, (context) => {
-    context.fillStyle = '#8ecf63';
+    context.fillStyle = '#5ba84a';
     context.fillRect(0, 0, 256, 256);
     for (let row = 0; row < 12; row += 1) {
-      context.fillStyle = row % 2 === 0 ? '#7bbd54' : '#9bdc6e';
+      context.fillStyle = row % 2 === 0 ? '#4a9a3a' : '#6cb65a';
       context.fillRect(0, row * 22, 256, 12);
     }
-    context.fillStyle = 'rgba(255,255,255,0.05)';
+    context.fillStyle = 'rgba(255,255,255,0.08)';
     for (let i = 0; i < 90; i += 1) {
       const x = (i * 37) % 256;
       const y = (i * 71) % 256;
@@ -147,8 +148,9 @@ function yawTowardsTarget(fromX: number, fromZ: number, targetX: number, targetZ
   return Math.atan2(targetX - fromX, targetZ - fromZ);
 }
 
-export function FarmBoundary({ size = 120 }: { size?: number }) {
+export function FarmBoundary({ size = 120, openingWidth = 0, hideWest = false }: { size?: number; openingWidth?: number; hideWest?: boolean }) {
   const half = size / 2;
+  const openingHalfWidth = openingWidth / 2;
   const postCount = Math.max(20, Math.floor(size / 4));
   const postMeshRef = useRef<THREE.InstancedMesh>(null);
   const railMeshRef = useRef<THREE.InstancedMesh>(null);
@@ -161,23 +163,39 @@ export function FarmBoundary({ size = 120 }: { size?: number }) {
   const postTransforms = useMemo(() => {
     const transforms: [number, number, number][] = [];
     postPositions.forEach((value) => {
-      transforms.push([value, 0.8, -half]);
-      transforms.push([value, 0.8, half]);
-      transforms.push([-half, 0.8, value]);
-      transforms.push([half, 0.8, value]);
+      transforms.push([value, 1.0, -half]);
+      transforms.push([value, 1.0, half]);
+      if (!hideWest && Math.abs(value) > openingHalfWidth) {
+        transforms.push([-half, 1.0, value]);
+      }
+      transforms.push([half, 1.0, value]);
     });
     return transforms;
-  }, [half, postPositions]);
+  }, [half, openingHalfWidth, hideWest, postPositions]);
 
   const railTransforms = useMemo(
     () =>
-      [0.5, 1.05].flatMap((railY) => [
-        { position: [0, railY, -half] as [number, number, number], scale: [size, 0.11, 0.11] as [number, number, number] },
-        { position: [0, railY, half] as [number, number, number], scale: [size, 0.11, 0.11] as [number, number, number] },
-        { position: [-half, railY, 0] as [number, number, number], scale: [0.11, 0.11, size] as [number, number, number] },
-        { position: [half, railY, 0] as [number, number, number], scale: [0.11, 0.11, size] as [number, number, number] },
-      ]),
-    [half, size],
+      [0.6, 1.3].flatMap((railY) => {
+        const westSegmentLength = Math.max(0, half - openingHalfWidth);
+
+        const rails = [
+          { position: [0, railY, -half] as [number, number, number], scale: [size, 0.15, 0.15] as [number, number, number] },
+          { position: [0, railY, half] as [number, number, number], scale: [size, 0.15, 0.15] as [number, number, number] },
+          { position: [half, railY, 0] as [number, number, number], scale: [0.15, 0.15, size] as [number, number, number] },
+        ];
+        if (!hideWest) {
+          if (openingWidth > 0 && westSegmentLength > 0) {
+            rails.push(
+              { position: [-half, railY, -(half + openingHalfWidth) / 2] as [number, number, number], scale: [0.15, 0.15, westSegmentLength] as [number, number, number] },
+              { position: [-half, railY, (half + openingHalfWidth) / 2] as [number, number, number], scale: [0.15, 0.15, westSegmentLength] as [number, number, number] },
+            );
+          } else {
+            rails.push({ position: [-half, railY, 0] as [number, number, number], scale: [0.15, 0.15, size] as [number, number, number] });
+          }
+        }
+        return rails;
+      }),
+    [half, openingHalfWidth, openingWidth, size, hideWest],
   );
 
   useEffect(() => {
@@ -210,20 +228,20 @@ export function FarmBoundary({ size = 120 }: { size?: number }) {
 
   return (
     <group>
-      <instancedMesh ref={postMeshRef} args={[undefined, undefined, postTransforms.length]} castShadow>
-        <boxGeometry args={[0.18, 1.6, 0.18]} />
-        <meshStandardMaterial color="#92400e" roughness={0.88} />
+      <instancedMesh ref={postMeshRef} args={[undefined, undefined, postTransforms.length]} castShadow receiveShadow>
+        <boxGeometry args={[0.22, 2.0, 0.22]} />
+        <meshStandardMaterial color="#a16207" roughness={0.76} metalness={0.1} />
       </instancedMesh>
 
-      <instancedMesh ref={railMeshRef} args={[undefined, undefined, railTransforms.length]} castShadow>
+      <instancedMesh ref={railMeshRef} args={[undefined, undefined, railTransforms.length]} castShadow receiveShadow>
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#b45309" roughness={0.82} />
+        <meshStandardMaterial color="#d97706" roughness={0.7} metalness={0.08} />
       </instancedMesh>
 
       {[[-half, -half], [half, -half], [-half, half], [half, half]].map(([x, z], index) => (
-        <mesh key={`corner-tree-${index}`} position={[x * 0.92, 1.1, z * 0.92]} castShadow>
-          <coneGeometry args={[1.4, 2.2, 8]} />
-          <meshStandardMaterial color="#166534" roughness={0.8} />
+        <mesh key={`corner-tree-${index}`} position={[x * 0.92, 1.4, z * 0.92]} castShadow receiveShadow>
+          <coneGeometry args={[1.6, 2.8, 8]} />
+          <meshStandardMaterial color="#15803d" roughness={0.75} />
         </mesh>
       ))}
     </group>
@@ -263,6 +281,8 @@ function IrrigationFlowBand({ segment, phase }: { segment: IrrigationSegment; ph
   const bandRef = useRef<THREE.Mesh>(null);
 
   useFrame((state) => {
+    if (!FARM_ANIMATIONS_ENABLED) return;
+
     if (!bandRef.current) return;
 
     const t = state.clock.elapsedTime * 2.1 + phase;
@@ -343,6 +363,8 @@ export function FarmIrrigationNetwork({
   }, [segments.length]);
 
   useFrame((state) => {
+    if (!FARM_ANIMATIONS_ENABLED) return;
+
     const pulse = 0.28 + Math.sin(state.clock.elapsedTime * 3.6) * 0.08;
 
     flowHighlightsRef.current.forEach((mesh, index) => {
@@ -373,7 +395,7 @@ export function FarmIrrigationNetwork({
             />
           </mesh>
 
-          {[0.2, 2.25, 4.4].map((phase) => (
+          {[0.2].map((phase) => (
             <IrrigationFlowBand key={`${segment.key}-flow-${phase}`} segment={segment} phase={phase + index * 0.45} />
           ))}
 
@@ -405,15 +427,17 @@ export function FarmIrrigationNetwork({
 export function FarmHouseGate({
   position,
   onReturn,
+  rotationY = 0,
 }: {
   position: [number, number, number];
   onReturn: () => void;
+  rotationY?: number;
 }) {
   const [isHovered, setIsHovered] = useState(false);
   const textures = useFarmTextures();
 
   return (
-    <group position={position}>
+    <group position={position} rotation={[0, rotationY, 0]}>
       <mesh position={[0, 2.35, 0]} castShadow receiveShadow>
         <boxGeometry args={[9.2, 4.7, 6.8]} />
         <meshStandardMaterial map={textures.wood} color="#d6b68e" roughness={0.84} />
@@ -444,10 +468,6 @@ export function FarmHouseGate({
         castShadow
         onPointerOver={() => setIsHovered(true)}
         onPointerOut={() => setIsHovered(false)}
-        onClick={(event) => {
-          event.stopPropagation();
-          onReturn();
-        }}
       >
         <boxGeometry args={[2.8, 2.9, 0.16]} />
         <meshStandardMaterial
@@ -483,7 +503,7 @@ export function FarmHouseGate({
         anchorY="middle"
         maxWidth={2.5}
       >
-        BACK TO CITY
+        FARM ENTRANCE
       </Text>
 
       <Text
@@ -495,7 +515,7 @@ export function FarmHouseGate({
         outlineWidth={0.03}
         outlineColor="#1f2937"
       >
-        FARMHOUSE GATEWAY
+        FARM GATEWAY
       </Text>
     </group>
   );
@@ -506,6 +526,8 @@ export function WaterFacility({ position }: { position: [number, number, number]
   const valveRef = useRef<THREE.Group>(null);
 
   useFrame((state) => {
+    if (!FARM_ANIMATIONS_ENABLED) return;
+
     if (waterMaterialRef.current) {
       const t = state.clock.elapsedTime * 0.06;
       waterMaterialRef.current.opacity = 0.88 + Math.sin(t * 3.5) * 0.03;
@@ -642,6 +664,8 @@ export function Scarecrow({ position }: { position: [number, number, number] }) 
   const hatRef = useRef<THREE.Group>(null);
 
   useFrame((state) => {
+    if (!FARM_ANIMATIONS_ENABLED) return;
+
     if (!hatRef.current) return;
 
     hatRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.7) * 0.06;
@@ -707,6 +731,8 @@ export function Windmill({ position }: { position: [number, number, number] }) {
   const bladeRef = useRef<THREE.Group>(null);
 
   useFrame(() => {
+    if (!FARM_ANIMATIONS_ENABLED) return;
+
     if (!bladeRef.current) return;
     bladeRef.current.rotation.z += 0.045;
   });
@@ -801,15 +827,17 @@ export function AnimalHut({
   position,
   label,
   color,
+  rotationY = 0,
 }: {
   position: [number, number, number];
   label: string;
   color: string;
+  rotationY?: number;
 }) {
   const textures = useFarmTextures();
 
   return (
-    <group position={position}>
+    <group position={position} rotation={[0, rotationY, 0]}>
       {/* Main Body */}
       <mesh position={[0, 1.05, 0]} castShadow receiveShadow>
         <boxGeometry args={[3.8, 2.1, 3.1]} />
@@ -921,6 +949,8 @@ export function FarmAnimal({
   ];
 
   useFrame((state) => {
+    if (!FARM_ANIMATIONS_ENABLED) return;
+
     if (!groupRef.current) return;
 
     const t = state.clock.elapsedTime * 0.55 + phase;
@@ -1377,7 +1407,7 @@ function CurvedStem({
   thornColor?: string;
 }) {
   const segments = useMemo(() => {
-    const segmentCount = 11;
+    const segmentCount = 8;
     const upVector = new THREE.Vector3(0, 1, 0);
     const swayPhase = hashRatio(`${seed}-stem-phase`) * Math.PI * 2;
     const bendBase = THREE.MathUtils.clamp(radiusBottom * 1.05, 0.024, 0.085);
@@ -1565,8 +1595,8 @@ function ProjectPlant({
   const plantTilt = useMemo(() => (hashRatio(`${flowerSeed}-tilt`) - 0.5) * 0.08, [flowerSeed]);
   const groundBlossoms = useMemo(
     () =>
-      Array.from({ length: 4 }).map((_, index) => {
-        const angle = (index / 4) * Math.PI * 2 + hashRatio(`${flowerSeed}-ground-a-${index}`) * 0.6;
+      Array.from({ length: 2 }).map((_, index) => {
+        const angle = (index / 2) * Math.PI * 2 + hashRatio(`${flowerSeed}-ground-a-${index}`) * 0.6;
         const radius = 0.22 + hashRatio(`${flowerSeed}-ground-r-${index}`) * 0.18;
         const scale = 0.7 + hashRatio(`${flowerSeed}-ground-s-${index}`) * 0.55;
         const hue = hueForLanguage(language) + index * 21;
@@ -1611,8 +1641,8 @@ function ProjectPlant({
             <meshStandardMaterial color="#15803d" roughness={0.74} />
           </mesh>
 
-          {Array.from({ length: 6 }).map((_, petalIndex) => {
-            const angle = (petalIndex / 6) * Math.PI * 2;
+          {Array.from({ length: 4 }).map((_, petalIndex) => {
+            const angle = (petalIndex / 4) * Math.PI * 2;
             return (
               <mesh
                 key={`ground-bloom-${index}-petal-${petalIndex}`}
@@ -1729,6 +1759,121 @@ function ProjectPlant({
           </Text>
         </group>
       ) : null}
+    </group>
+  );
+}
+
+type PlantInstance = {
+  position: [number, number, number];
+  stemHeight: number;
+  crownScale: number;
+  stemColor: string;
+  crownColor: string;
+};
+
+function InstancedProjectPlants({ instances }: { instances: PlantInstance[] }) {
+  const helper = useMemo(() => new THREE.Object3D(), []);
+  const soilMeshRef = useRef<THREE.InstancedMesh>(null);
+  const stemMeshRef = useRef<THREE.InstancedMesh>(null);
+  const crownMeshRef = useRef<THREE.InstancedMesh>(null);
+  const petalMeshRef = useRef<THREE.InstancedMesh>(null);
+  const centerMeshRef = useRef<THREE.InstancedMesh>(null);
+  const petalOffsets = useMemo(
+    () => [
+      [0.12, 0.14],
+      [-0.12, 0.14],
+      [0.14, -0.02],
+      [-0.14, -0.02],
+    ] as const,
+    [],
+  );
+
+  useEffect(() => {
+    if (!soilMeshRef.current || !stemMeshRef.current || !crownMeshRef.current || !petalMeshRef.current || !centerMeshRef.current) return;
+
+    instances.forEach((instance, index) => {
+      helper.position.set(instance.position[0], 0.03, instance.position[2]);
+      helper.rotation.set(0, 0, 0);
+      helper.scale.set(1, 1, 1);
+      helper.updateMatrix();
+      soilMeshRef.current?.setMatrixAt(index, helper.matrix);
+
+      helper.position.set(instance.position[0], instance.stemHeight / 2, instance.position[2]);
+      helper.rotation.set(0, 0, 0);
+      helper.scale.set(1, instance.stemHeight, 1);
+      helper.updateMatrix();
+      stemMeshRef.current?.setMatrixAt(index, helper.matrix);
+      stemMeshRef.current?.setColorAt(index, new THREE.Color(instance.stemColor));
+
+      helper.position.set(instance.position[0], instance.stemHeight + instance.crownScale * 0.18, instance.position[2]);
+      helper.rotation.set(0, 0, 0);
+      helper.scale.set(instance.crownScale, instance.crownScale, instance.crownScale);
+      helper.updateMatrix();
+      crownMeshRef.current?.setMatrixAt(index, helper.matrix);
+      crownMeshRef.current?.setColorAt(index, new THREE.Color(instance.crownColor));
+
+      helper.position.set(instance.position[0], instance.stemHeight + instance.crownScale * 0.28, instance.position[2]);
+      helper.rotation.set(0, 0, 0);
+      helper.scale.set(instance.crownScale * 0.54, instance.crownScale * 0.86, 1);
+      helper.updateMatrix();
+
+      petalOffsets.forEach(([offsetX, offsetY], petalIndex) => {
+        const instanceIndex = index * petalOffsets.length + petalIndex;
+        helper.position.set(instance.position[0] + offsetX * instance.crownScale, instance.position[1] + instance.stemHeight + instance.crownScale * 0.28 + offsetY * instance.crownScale, instance.position[2]);
+        helper.rotation.set(0, 0, (petalIndex / petalOffsets.length) * Math.PI * 0.5);
+        helper.scale.set(instance.crownScale * 0.36, instance.crownScale * 0.74, 1);
+        helper.updateMatrix();
+        petalMeshRef.current?.setMatrixAt(instanceIndex, helper.matrix);
+        petalMeshRef.current?.setColorAt(instanceIndex, new THREE.Color(instance.crownColor));
+      });
+
+      helper.position.set(instance.position[0], instance.stemHeight + instance.crownScale * 0.3, instance.position[2]);
+      helper.rotation.set(0, 0, 0);
+      helper.scale.set(instance.crownScale * 0.32, instance.crownScale * 0.32, instance.crownScale * 0.32);
+      helper.updateMatrix();
+      centerMeshRef.current?.setMatrixAt(index, helper.matrix);
+      centerMeshRef.current?.setColorAt(index, new THREE.Color('#fef08a'));
+    });
+
+    soilMeshRef.current.instanceMatrix.needsUpdate = true;
+    stemMeshRef.current.instanceMatrix.needsUpdate = true;
+    crownMeshRef.current.instanceMatrix.needsUpdate = true;
+    petalMeshRef.current.instanceMatrix.needsUpdate = true;
+    centerMeshRef.current.instanceMatrix.needsUpdate = true;
+    stemMeshRef.current.instanceColor!.needsUpdate = true;
+    crownMeshRef.current.instanceColor!.needsUpdate = true;
+    petalMeshRef.current.instanceColor!.needsUpdate = true;
+    centerMeshRef.current.instanceColor!.needsUpdate = true;
+  }, [helper, instances]);
+
+  if (instances.length === 0) return null;
+
+  return (
+    <group>
+      <instancedMesh ref={soilMeshRef} args={[undefined, undefined, instances.length]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.52, 0.56, 0.12, 8]} />
+        <meshStandardMaterial color="#7c5e3a" roughness={0.96} />
+      </instancedMesh>
+
+      <instancedMesh ref={stemMeshRef} args={[undefined, undefined, instances.length]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.04, 0.06, 1, 6]} />
+        <meshStandardMaterial color="#15803d" roughness={0.74} vertexColors />
+      </instancedMesh>
+
+      <instancedMesh ref={crownMeshRef} args={[undefined, undefined, instances.length]} castShadow receiveShadow>
+        <sphereGeometry args={[0.34, 10, 10]} />
+        <meshStandardMaterial color="#f97316" roughness={0.62} emissive="#f97316" emissiveIntensity={0.16} vertexColors />
+      </instancedMesh>
+
+      <instancedMesh ref={petalMeshRef} args={[undefined, undefined, instances.length * 4]} castShadow receiveShadow>
+        <planeGeometry args={[0.34, 0.88]} />
+        <meshStandardMaterial color="#fb7185" roughness={0.48} emissive="#fb7185" emissiveIntensity={0.18} transparent alphaTest={0.08} side={THREE.DoubleSide} vertexColors />
+      </instancedMesh>
+
+      <instancedMesh ref={centerMeshRef} args={[undefined, undefined, instances.length]} castShadow receiveShadow>
+        <sphereGeometry args={[0.18, 10, 10]} />
+        <meshStandardMaterial color="#fef08a" roughness={0.36} emissive="#facc15" emissiveIntensity={0.18} vertexColors />
+      </instancedMesh>
     </group>
   );
 }
@@ -1881,33 +2026,36 @@ export function LanguageField({
   farmHousePosition: [number, number, number];
 }) {
   const textures = useFarmTextures();
+  const MAX_VISIBLE_PROJECTS = 12;
+  const [isFieldHovered, setIsFieldHovered] = useState(false);
 
   const fieldSize = 13.6;
-  const rows = Math.ceil(Math.sqrt(projects.length || 1));
-  const cols = Math.ceil((projects.length || 1) / rows);
+  const visibleProjects = useMemo(() => projects.slice(0, MAX_VISIBLE_PROJECTS), [projects]);
+  const rows = Math.ceil(Math.sqrt(visibleProjects.length || 1));
+  const cols = Math.ceil((visibleProjects.length || 1) / rows);
   const innerSpan = fieldSize - 3.4;
   const furrowCount = 7;
   const boardOffsetX = fieldSize * 0.35;
   const boardOffsetZ = -fieldSize * 0.36;
   const plantSpan = useMemo(() => {
-    if (projects.length <= 1) return 0;
+    if (visibleProjects.length <= 1) return 0;
 
-    const compactFactor = THREE.MathUtils.clamp(Math.sqrt(projects.length) / 3.2, 0.34, 1);
+    const compactFactor = THREE.MathUtils.clamp(Math.sqrt(visibleProjects.length) / 3.2, 0.34, 1);
     return innerSpan * compactFactor;
-  }, [projects.length, innerSpan]);
+  }, [visibleProjects.length, innerSpan]);
   const projectBoardText = useMemo(() => {
     const limit = 5;
-    const lines = projects.slice(0, limit).map((project, index) => {
+    const lines = visibleProjects.slice(0, limit).map((project, index) => {
       const name = project.name.length > 22 ? `${project.name.slice(0, 21)}.` : project.name;
       return `${index + 1}. ${name}`;
     });
 
-    if (projects.length > limit) {
-      lines.push(`+${projects.length - limit} more projects`);
+    if (visibleProjects.length > limit) {
+      lines.push(`+${visibleProjects.length - limit} more projects`);
     }
 
     return lines.join('\n');
-  }, [projects]);
+  }, [visibleProjects]);
 
   const billboardRotation = useMemo(() => {
     const boardWorldX = position[0] + boardOffsetX;
@@ -1916,11 +2064,43 @@ export function LanguageField({
     return yawTowardsTarget(boardWorldX, boardWorldZ, farmHousePosition[0], farmHousePosition[2]);
   }, [position, boardOffsetX, boardOffsetZ, farmHousePosition]);
 
+  const plantInstances = useMemo(
+    () =>
+      visibleProjects.map((project, index) => {
+        const row = Math.floor(index / cols);
+        const col = index % cols;
+        const offsetX = cols <= 1 ? 0 : -plantSpan / 2 + (col * plantSpan) / (cols - 1);
+        const offsetZ = rows <= 1 ? 0 : -plantSpan / 2 + (row * plantSpan) / (rows - 1);
+        const plantHeight = normalizePlantHeight(project.commitCount, minCommit, maxCommit);
+        const variant = variantForProject(project, language);
+
+        return {
+          position: [offsetX, 0, offsetZ] as [number, number, number],
+          stemHeight: 0.85 + plantHeight * 0.45,
+          crownScale: 0.26 + plantHeight * 0.09 + (variant === 4 ? 0.06 : 0),
+          stemColor: variant === 4 ? '#166534' : variant === 3 ? '#16a34a' : '#15803d',
+          crownColor:
+            variant === 0
+              ? languageColorForField(language)
+              : variant === 1
+              ? '#f59e0b'
+              : variant === 2
+              ? '#a855f7'
+              : variant === 3
+              ? '#f472b6'
+              : '#fb7185',
+        };
+      }),
+    [cols, language, maxCommit, minCommit, plantSpan, rows, visibleProjects],
+  );
+
+  const primaryProject = visibleProjects[0] ?? null;
+
   return (
     <group position={position}>
       <mesh position={[0, -0.08, 0]} receiveShadow>
         <boxGeometry args={[fieldSize, 0.18, fieldSize]} />
-        <meshStandardMaterial map={textures.grass} color="#9fd77a" roughness={0.95} />
+        <meshStandardMaterial map={textures.grass} color="#6cb65a" roughness={0.95} />
       </mesh>
 
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]} receiveShadow>
@@ -1946,6 +2126,27 @@ export function LanguageField({
         {`${projects.length} project${projects.length === 1 ? '' : 's'}`}
       </Text>
 
+      <mesh
+        position={[0, 0.22, 0]}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          setIsFieldHovered(true);
+        }}
+        onPointerOut={(event) => {
+          event.stopPropagation();
+          setIsFieldHovered(false);
+        }}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (primaryProject) {
+            window.open(primaryProject.htmlUrl, '_blank', 'noopener,noreferrer');
+          }
+        }}
+      >
+        <boxGeometry args={[fieldSize, 0.42, fieldSize]} />
+        <meshStandardMaterial transparent opacity={isFieldHovered ? 0.02 : 0.001} color="#ffffff" />
+      </mesh>
+
       <FarmFieldBillboard
         position={[boardOffsetX+2, 1.38, boardOffsetZ-2]}
         rotationY={billboardRotation}
@@ -1953,23 +2154,11 @@ export function LanguageField({
         projectBoardText={projectBoardText}
       />
 
-      {projects.map((project, index) => {
-        const row = Math.floor(index / cols);
-        const col = index % cols;
-        const offsetX = cols <= 1 ? 0 : -plantSpan / 2 + (col * plantSpan) / (cols - 1);
-        const offsetZ = rows <= 1 ? 0 : -plantSpan / 2 + (row * plantSpan) / (rows - 1);
-
-        return (
-          <ProjectPlant
-            key={`${language}-${project.id}`}
-            position={[offsetX, 0, offsetZ]}
-            project={project}
-            language={language}
-            minCommit={minCommit}
-            maxCommit={maxCommit}
-          />
-        );
-      })}
+      <InstancedProjectPlants instances={plantInstances} />
     </group>
   );
+}
+
+function languageColorForField(language: string) {
+  return colorForLanguage(language);
 }

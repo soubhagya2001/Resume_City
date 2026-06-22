@@ -8,6 +8,7 @@ export interface ResumeSection {
   position: [number, number, number];
   color: string;
   locationHint: string;
+  rotation?: number;
 }
 
 export interface ResumeContact {
@@ -250,6 +251,7 @@ export const resumeData: ResumeSection[] = [
     position: [42, 0, 30],
     color: '#22c55e',
     locationHint: 'Outer south-east clearing near the city edge.',
+    rotation: Math.PI,
   },
   {
     id: 'projects',
@@ -268,6 +270,7 @@ export const resumeData: ResumeSection[] = [
     content: contactContent,
     // Southern district, right next to the SOUTH DISTRICT wayfinding board.
     position: [6, 0, 36],
+    rotation: Math.PI / 2,
     color: '#ef4444',
     locationHint: 'Close to SOUTH DISTRICT board and the south boundary road.',
   },

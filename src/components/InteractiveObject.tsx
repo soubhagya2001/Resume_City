@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { Text, Html } from '@react-three/drei';
+import { useState, useRef } from 'react';
+import { Text } from '@react-three/drei';
 import { RigidBody } from '@react-three/rapier';
+import * as THREE from 'three';
 import { ResumeSection } from '../data/resumeData';
 
 interface InteractiveObjectProps {
@@ -10,15 +11,24 @@ interface InteractiveObjectProps {
 
 export function InteractiveObject({ section, onSelect }: InteractiveObjectProps) {
   const [hovered, setHovered] = useState(false);
+  const hitboxRef = useRef<THREE.Mesh>(null);
 
   return (
-    <group position={section.position}>
+    <group position={section.position} rotation={[0, section.rotation ?? 0, 0]}>
       <RigidBody type="fixed" colliders="cuboid">
-        <group
-          onPointerOver={() => setHovered(true)}
-          onPointerOut={() => setHovered(false)}
-          onClick={(e) => { e.stopPropagation(); onSelect(section); }}
-        >
+        <group>
+          {/* Invisible wider hitbox for easy clicking from any angle */}
+          <mesh
+            ref={hitboxRef}
+            position={[0, 1.8, -0.6]}
+            onPointerOver={() => setHovered(true)}
+            onPointerOut={() => setHovered(false)}
+            onClick={(e) => { e.stopPropagation(); onSelect(section); }}
+          >
+            <boxGeometry args={[5, 3.5, 0.5]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
+
           {/* Post/Stand */}
           <mesh position={[0, 0.75, 0]} castShadow>
             <cylinderGeometry args={[0.08, 0.08, 1.5, 8]} />
@@ -54,14 +64,6 @@ export function InteractiveObject({ section, onSelect }: InteractiveObjectProps)
           </Text>
         </group>
       </RigidBody>
-
-      {hovered && (
-        <Html position={[0, 2.7, 0]} center>
-          <div className="bg-black/90 text-white px-3 py-1.5 rounded-md text-sm whitespace-nowrap border border-white/20 shadow-lg backdrop-blur-sm pointer-events-none transition-all duration-200">
-            Click to read {section.title}
-          </div>
-        </Html>
-      )}
     </group>
   );
 }
