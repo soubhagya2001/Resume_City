@@ -5,6 +5,7 @@ import { useKeyboardControls } from '@react-three/drei';
 import { RigidBody, RapierRigidBody } from '@react-three/rapier';
 import { releaseProxy, wrap, type Remote } from 'comlink';
 import { useGameStore } from '../store';
+import { getTouchInput } from '../utils/touchInput';
 import type {
   VehicleSpatialNode,
   VehicleSpatialWorkerApi,
@@ -312,18 +313,16 @@ export function Player({
       if (characterRef.current) characterRef.current.visible = true;
     }
 
-    const { forward, backward, left, right } = getKeys();
+    const { forward: kF, backward: kB, left: kL, right: kR } = getKeys();
+    const touch = getTouchInput();
+    const hasTouchInput = Math.abs(touch.moveX) > 0.05 || Math.abs(touch.moveY) > 0.05;
 
     // Movement
     const speed = pos.x > CITY_BOUNDARY + 8 ? 10 : 8;
     _direction.set(0, 0, 0);
 
-    if (cameraMode === 'firstPerson' || cameraMode === 'thirdPerson') {
-      const forwardInput = (forward ? 1 : 0) - (backward ? 1 : 0);
-      const sideInput = (right ? 1 : 0) - (left ? 1 : 0);
-
+    if (hasTouchInput) {
       if (cameraMode === 'thirdPerson') {
-        // Use orbit yaw directly to avoid feedback loop from camera lag
         _cameraForward.set(0, 0, -1).applyAxisAngle(_upVector, orbitYawRef.current);
         _cameraRight.set(1, 0, 0).applyAxisAngle(_upVector, orbitYawRef.current);
       } else {
@@ -335,16 +334,40 @@ export function Player({
       }
 
       _direction
-        .addScaledVector(_cameraForward, forwardInput)
-        .addScaledVector(_cameraRight, sideInput);
+        .addScaledVector(_cameraForward, -touch.moveY)
+        .addScaledVector(_cameraRight, touch.moveX);
 
       if (_direction.lengthSq() > 0.0001) {
         _direction.normalize().multiplyScalar(speed);
       }
+    } else if (cameraMode === 'firstPerson' || cameraMode === 'thirdPerson') {
+      const forwardInput = (kF ? 1 : 0) - (kB ? 1 : 0);
+      const sideInput = (kR ? 1 : 0) - (kL ? 1 : 0);
+
+      if (forwardInput !== 0 || sideInput !== 0) {
+        if (cameraMode === 'thirdPerson') {
+          _cameraForward.set(0, 0, -1).applyAxisAngle(_upVector, orbitYawRef.current);
+          _cameraRight.set(1, 0, 0).applyAxisAngle(_upVector, orbitYawRef.current);
+        } else {
+          camera.getWorldDirection(_cameraForward);
+          _cameraForward.y = 0;
+          if (_cameraForward.lengthSq() < 0.0001) _cameraForward.set(0, 0, -1);
+          _cameraForward.normalize();
+          _cameraRight.crossVectors(_cameraForward, _upVector).normalize();
+        }
+
+        _direction
+          .addScaledVector(_cameraForward, forwardInput)
+          .addScaledVector(_cameraRight, sideInput);
+
+        if (_direction.lengthSq() > 0.0001) {
+          _direction.normalize().multiplyScalar(speed);
+        }
+      }
     } else {
-      // Top-down — absolute directions
-      _direction.z = (backward ? 1 : 0) - (forward ? 1 : 0);
-      _direction.x = (left ? 1 : 0) - (right ? 1 : 0);
+      // Top-down — absolute directions (keyboard only)
+      _direction.z = (kB ? 1 : 0) - (kF ? 1 : 0);
+      _direction.x = (kL ? 1 : 0) - (kR ? 1 : 0);
       if (_direction.lengthSq() > 0.0001) {
         _direction.normalize().multiplyScalar(speed);
       }

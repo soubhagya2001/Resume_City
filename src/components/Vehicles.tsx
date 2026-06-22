@@ -4,6 +4,7 @@ import { RigidBody, RapierRigidBody, CuboidCollider } from '@react-three/rapier'
 import { useKeyboardControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { useGameStore } from '../store';
+import { getTouchInput } from '../utils/touchInput';
 
 /* ─── Vehicle specs per type ─── */
 const VEHICLE_SPECS = {
@@ -469,19 +470,32 @@ export function Vehicle({ id, type, position, rotation = 0, color, cameraMode }:
 
     if (!isActive) return;
 
-    // Drive controls
+    // Drive controls (keyboard + touch)
     const { forward, backward, left, right } = getKeys();
+    const touch = getTouchInput();
+    const hasTouch = Math.abs(touch.moveX) > 0.05 || Math.abs(touch.moveY) > 0.05;
+
+    const tForward = hasTouch && touch.moveY < -0.05;
+    const tBackward = hasTouch && touch.moveY > 0.05;
+    const tLeft = hasTouch && touch.moveX < -0.3;
+    const tRight = hasTouch && touch.moveX > 0.3;
+
+    const effForward = forward || tForward;
+    const effBackward = backward || tBackward;
+    const effLeft = left || tLeft;
+    const effRight = right || tRight;
+
     const rot = bodyRef.current.rotation();
     const euler = new THREE.Euler().setFromQuaternion(
       new THREE.Quaternion(rot.x, rot.y, rot.z, rot.w)
     );
 
-    const direction = new THREE.Vector3(0, 0, (forward ? -1 : 0) + (backward ? 1 : 0));
+    const direction = new THREE.Vector3(0, 0, (effForward ? -1 : 0) + (effBackward ? 1 : 0));
     direction.applyEuler(euler);
 
     const currentVel = bodyRef.current.linvel();
 
-    if (forward || backward) {
+    if (effForward || effBackward) {
       bodyRef.current.setLinvel({
         x: direction.x * specs.speed,
         y: currentVel.y,
@@ -497,9 +511,9 @@ export function Vehicle({ id, type, position, rotation = 0, color, cameraMode }:
 
     const currentSpeed = new THREE.Vector3(currentVel.x, 0, currentVel.z).length();
 
-    if (currentSpeed > 1 && (left || right)) {
-      const turnDir = (left ? 1 : 0) + (right ? -1 : 0);
-      const isReversing = backward && !forward;
+    if (currentSpeed > 1 && (effLeft || effRight)) {
+      const turnDir = (effLeft ? 1 : 0) + (effRight ? -1 : 0);
+      const isReversing = effBackward && !effForward;
       const finalTurnDir = isReversing ? -turnDir : turnDir;
       bodyRef.current.setAngvel({
         x: 0,

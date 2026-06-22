@@ -19,10 +19,12 @@ import { ScrollArea } from './components/ui/scroll-area';
 import { motion, AnimatePresence } from 'motion/react';
 import { useGameStore } from './store';
 import { prefetchGithubProjects } from './components/project-farm/githubProjects';
+import { TouchControls } from './components/TouchControls';
+import { onTouchRide, onTouchView } from './utils/touchInput';
 
 const RIDE_DISTANCE = 6;
 const FARM_GITHUB_USERNAME = 'soubhagya2001';
-const SHOW_POSITION_BUTTON = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SHOW_POSITION_BUTTON === 'true';
+const SHOW_POSITION_BUTTON = false;
 
 function facingLabelFromYaw(yaw: number) {
   const normalized = ((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
@@ -211,6 +213,54 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [worldMode, isWorldTransitioning]);
 
+  // Touch action callbacks
+  useEffect(() => {
+    const unsubView = onTouchView(() => {
+      if (isWorldTransitioning) return;
+      setCameraMode((prev) => {
+        if (prev === 'firstPerson') return 'thirdPerson';
+        if (prev === 'thirdPerson') return 'topDown';
+        return 'firstPerson';
+      });
+    });
+
+    const unsubRide = onTouchRide(() => {
+      if (isWorldTransitioning) return;
+      const game = useGameStore.getState();
+
+      if (game.controlMode === 'player') {
+        let targetVehicleId = game.nearestVehicleId;
+        let targetDistance = game.nearestVehicleDistance;
+
+        if (!targetVehicleId || targetDistance > RIDE_DISTANCE) {
+          const [px, py, pz] = game.playerPosition;
+          for (const [vid, vpos] of Object.entries(game.vehiclePositions)) {
+            const dx = vpos[0] - px;
+            const dy = vpos[1] - py;
+            const dz = vpos[2] - pz;
+            const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist < targetDistance) {
+              targetDistance = dist;
+              targetVehicleId = vid;
+            }
+          }
+        }
+
+        if (targetVehicleId && targetDistance < RIDE_DISTANCE) {
+          const targetType = targetVehicleId.split('-')[0] ?? null;
+          game.setNearestVehicle(targetVehicleId, targetDistance, targetType);
+          game.setActiveVehicleId(targetVehicleId);
+          game.setControlMode('vehicle');
+        }
+      } else if (game.controlMode === 'vehicle') {
+        game.setActiveVehicleId(null);
+        game.setControlMode('player');
+      }
+    });
+
+    return () => { unsubView(); unsubRide(); };
+  }, [isWorldTransitioning]);
+
   // Human-friendly vehicle name
   const vehicleLabel = nearestVehicleType
     ? nearestVehicleType.charAt(0).toUpperCase() + nearestVehicleType.slice(1)
@@ -310,6 +360,9 @@ export default function App() {
         onReturnToCity={handleReturnToCity}
       />
 
+      {/* Touch controls for mobile */}
+      {!showInstructions && isLoaded ? <TouchControls /> : null}
+
       {/* Minimal Playful UI Overlay */}
       <div className="absolute top-8 left-8 z-10 pointer-events-none">
         <h1 className="text-4xl font-black tracking-tighter text-[#2d3436] drop-shadow-sm">
@@ -402,7 +455,7 @@ export default function App() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
-            className="absolute bottom-24 left-1/2 -translate-x-1/2 z-10 pointer-events-none"
+            className="absolute bottom-24 left-1/2 -translate-x-1/2 z-10 pointer-events-auto"
           >
             <div className="bg-white/90 backdrop-blur-sm px-6 py-3 rounded-full shadow-lg border-2 border-[#f1f2f6] flex items-center gap-3">
               <kbd className="w-8 h-8 bg-[#ff6b6b] text-white rounded-lg flex items-center justify-center font-bold shadow-sm">F</kbd>
@@ -415,7 +468,7 @@ export default function App() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
-            className="absolute bottom-24 left-1/2 -translate-x-1/2 z-10 pointer-events-none"
+            className="absolute bottom-24 left-1/2 -translate-x-1/2 z-10 pointer-events-auto"
           >
             <div className="bg-white/90 backdrop-blur-sm px-6 py-3 rounded-full shadow-lg border-2 border-[#f1f2f6] flex items-center gap-3">
               <kbd className="w-8 h-8 bg-[#ff6b6b] text-white rounded-lg flex items-center justify-center font-bold shadow-sm">F</kbd>
@@ -487,10 +540,10 @@ export default function App() {
             <div className="bg-white p-10 rounded-[2rem] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.1)] flex flex-col items-center gap-8 max-w-md text-center border-4 border-[#f1f2f6]">
               <div>
                 <h2 className="text-3xl font-black text-[#2d3436] mb-2">Ready to explore?</h2>
-                <p className="text-[#636e72] font-medium">Use your keyboard to walk around and discover my experience.</p>
+                <p className="text-[#636e72] font-medium">Use your keyboard or touch controls to walk around and discover my experience.</p>
               </div>
 
-              <div className="flex gap-6">
+              <div className="flex gap-6 flex-wrap justify-center">
                 <div className="flex flex-col items-center gap-2">
                   <div className="flex flex-col items-center gap-1">
                     <kbd className="w-12 h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">W</kbd>
@@ -510,6 +563,10 @@ export default function App() {
                   <kbd className="w-12 h-12 bg-[#f1f2f6] rounded-xl flex items-center justify-center font-bold text-[#2d3436] border-b-4 border-[#dfe6e9]">V</kbd>
                   <span className="text-xs font-bold text-[#b2bec3] uppercase tracking-widest mt-2">View</span>
                 </div>
+              </div>
+
+              <div className="text-xs text-[#636e72] font-medium border-t border-[#f1f2f6] pt-4 mt-2">
+                <span className="text-[#2d3436] font-bold">Mobile:</span> Use left joystick to move · Right buttons for Ride/View · Bottom jump button
               </div>
 
               <button
